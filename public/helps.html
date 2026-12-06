@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>求助 · 悬赏</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .help-card { padding: 16px; border-radius: 3px; border: 1px solid var(--border, #e5e7eb); margin-bottom: 12px; cursor: pointer; transition: .15s; }
+ .help-card:hover { border-color: var(--primary); }
+ .help-card.solved { opacity: .72; }
+ .help-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+ .help-title { font-weight: 700; font-size: 15px; }
+ .reward { font-size: 12px; font-weight: 700; color: #b45309; background: rgba(245,158,11,.14);
+ padding: 2px 8px; border-radius: 999px; }
+ .reward-note { font-size: 12px; color: #0f766e; background: rgba(13,148,136,.12);
+ padding: 2px 8px; border-radius: 999px; }
+ .imgs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+ .imgs img { width: 96px; height: 96px; object-fit: cover; border-radius: 3px; cursor: zoom-in; }
+ .reply { padding: 10px 12px; border-radius: 3px; background: var(--panel-2, rgba(127,127,127,.06)); margin-bottom: 8px; }
+ .reply.accepted { background: rgba(22,163,74,.10); border: 1px solid rgba(22,163,74,.35); }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>求助 · 悬赏</h1>
+ </div>
+ <div class="btn-group">
+ <span class="badge badge-primary" id="myPts">积分 0</span>
+ <button class="btn btn-primary" id="newBtn">＋ 发一个</button>
+ </div>
+ </div>
+
+ <div class="card card-pad mb-16">
+ <div class="form-inline">
+ <select class="select" id="fKind" style="width:auto">
+ <option value="">全部</option><option value="help">只看求助</option><option value="bounty">只看悬赏</option>
+ </select>
+ <select class="select" id="fStatus" style="width:auto">
+ <option value="open">还没解决</option><option value="">全部</option>
+ <option value="solved">已解决</option><option value="closed">已关闭</option>
+ </select>
+ </div>
+ </div>
+
+ <div id="listWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+// ME 由 common.js 统一声明
+let ITEMS = [], FILTER = { kind: '', status: 'open' }, DETAIL_ID = null;
+
+(async function () {
+ const lay = await initLayout('helps', { requireAuth: true });
+ ME = lay && lay.me;
+ await load();
+ $('#fKind').onchange = () => { FILTER.kind = $('#fKind').value; load(); };
+ $('#fStatus').onchange = () => { FILTER.status = $('#fStatus').value; load(); };
+ $('#newBtn').onclick = () => editHelp(null);
+})();
+
+async function load() {
+ try {
+ const qs = [];
+ if (FILTER.kind) qs.push('kind=' + FILTER.kind);
+ if (FILTER.status) qs.push('status=' + FILTER.status);
+ const r = await API.get('/helps' + (qs.length ? '?' + qs.join('&') : ''));
+ ITEMS = r.items || [];
+ $('#myPts').textContent = '积分 ' + (r.myPoints || 0);
+ render();
+ } catch (e) { $('#listWrap').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+const STATUS_TXT = { open: ['等回复', 'badge-accent'], solved: ['已解决', 'badge-primary'], closed: ['已关闭', 'badge'] };
+
+function render() {
+ if (!ITEMS.length) { $('#listWrap').innerHTML = emptyState('还没有人发求助，有事就直接喊'); return; }
+ $('#listWrap').innerHTML = ITEMS.map(it => {
+ const st = STATUS_TXT[it.status] || ['—', 'badge'];
+ const mine = ME && ME.id === it.author_id;
+ return `<div class="help-card ${it.status !== 'open' ? 'solved' : ''}" data-id="${it.id}">
+ <div class="help-head">
+ <span class="badge ${it.kind === 'bounty' ? 'badge-accent' : ''}">${it.kind === 'bounty' ? '悬赏' : '求助'}</span>
+ <span class="help-title">${esc(it.title)}</span>
+ <span class="badge ${st[1]}">${st[0]}</span>
+ ${Number(it.reward_points) > 0 ? `<span class="reward">${it.reward_points} 积分</span>` : ''}
+ ${it.reward_note ? `<span class="reward-note">${esc(it.reward_note)}</span>` : ''}
+ ${mine ? '<span class="badge">我的</span>' : ''}
+ </div>
+ <div class="muted small mt-10">${esc(it.author_name || '')} · ${esc(it.created_at || '')} · ${it.reply_count || 0} 条回复</div>
+ </div>`;
+ }).join('');
+ $$('.help-card').forEach(c => c.onclick = () => openDetail(+c.dataset.id));
+}
+
+async function openDetail(id) {
+ DETAIL_ID = id;
+ let r;
+ try { r = await API.get('/helps/' + id); } catch (e) { return toast(e.message, 'err'); }
+ const it = r.item, replies = r.replies || [];
+ const isMine = ME && ME.id === it.author_id;
+ const imgs = (it.images || '').split(',').filter(Boolean)
+ .map(u => `<img src="${esc(u)}" onclick="window.open('${esc(u)}','_blank')">`).join('');
+ const replyHtml = replies.length ? replies.map(rp => `
+ <div class="reply ${rp.accepted ? 'accepted' : ''}">
+ <div class="small"><b>${esc(rp.author_name || '')}</b>
+ ${rp.accepted ? '<span class="badge badge-primary" style="margin-left:6px">已采纳</span>' : ''}
+ <span class="muted"> ${esc(rp.created_at || '')}</span></div>
+ <div style="margin-top:6px;white-space:pre-wrap">${esc(rp.content)}</div>
+ ${isMine && it.status === 'open' && rp.author_id !== ME.id
+ ? `<button class="btn btn-sm btn-primary mt-10" data-accept="${rp.id}">采纳这条</button>` : ''}
+ </div>`).join('') : '<div class="muted small">还没有人回。你可以先补充点信息。</div>';
+
+ const m = openModal(modalHtml({
+ title: it.title, size: 'modal-lg',
+ body: `
+ <div class="help-head mb-10">
+ <span class="badge ${it.kind === 'bounty' ? 'badge-accent' : ''}">${it.kind === 'bounty' ? '悬赏' : '求助'}</span>
+ <span class="badge ${(STATUS_TXT[it.status] || ['', 'badge'])[1]}">${(STATUS_TXT[it.status] || ['—'])[0]}</span>
+ ${Number(it.reward_points) > 0 ? `<span class="reward">${it.reward_points} 积分</span>` : ''}
+ ${it.reward_note ? `<span class="reward-note">答谢：${esc(it.reward_note)}</span>` : ''}
+ </div>
+ <div class="muted small mb-10">${esc(it.author_name || '')} · ${esc(it.created_at || '')}</div>
+ <div style="white-space:pre-wrap">${esc(it.content || '')}</div>
+ ${imgs ? `<div class="imgs">${imgs}</div>` : ''}
+ <h4 style="margin:18px 0 8px">回复</h4>
+ ${replyHtml}
+ ${it.status === 'open' ? `
+ <div class="form-row mt-16"><textarea class="textarea" id="rp" placeholder="你能帮上什么？说具体点，别只写「我会」" style="min-height:80px"></textarea></div>
+ <div class="form-row"><input class="input" id="rpImg" placeholder="图片链接可留空（可在帖子里先上传）"></div>
+ <button class="btn btn-primary" id="sendRp">回复</button>` : ''}`,
+ foot: `${isMine && it.status === 'open' ? '<button class="btn" id="closeBtn">关帖（悬赏分退回）</button>' : ''}
+ <button class="btn" data-close>关闭</button>`
+ }));
+
+ if ($('#sendRp', m.el)) $('#sendRp', m.el).onclick = async () => {
+ try {
+ await API.post('/helps/' + id + '/replies', {
+ content: $('#rp', m.el).value.trim(),
+ images: $('#rpImg', m.el).value.trim()
+ });
+ toast('已回复', 'ok'); m.close(); await load(); openDetail(id);
+ } catch (e) { toast(e.message, 'err'); }
+ };
+ $$('[data-accept]', m.el).forEach(b => b.onclick = async () => {
+ if (!confirm('确定采纳这条？采纳后悬赏分会转给对方，不能撤回。')) return;
+ try {
+ const res = await API.post('/helps/' + id + '/accept/' + b.dataset.accept);
+ toast('已采纳，转给对方 ' + res.awarded + ' 分（另有 ' + res.bonus + ' 分奖励）', 'ok');
+ m.close(); await load(); openDetail(id);
+ } catch (e) { toast(e.message, 'err'); }
+ });
+ if ($('#closeBtn', m.el)) $('#closeBtn', m.el).onclick = async () => {
+ if (!confirm('关掉这个帖子？如果还没人采纳，悬赏分会退回给你。')) return;
+ try {
+ const res = await API.post('/helps/' + id + '/close');
+ toast(res.refunded ? '已关帖，退回 ' + res.refunded + ' 分' : '已关帖', 'ok');
+ m.close(); await load();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function editHelp() {
+ const m = openModal(modalHtml({
+ title: '发一个求助 / 悬赏', size: 'modal-lg',
+ body: `
+ <div class="form-row"><label class="field">类型</label>
+ <select class="select" id="h_kind"><option value="help">求助（不用给东西）</option><option value="bounty">悬赏（给答谢）</option></select></div>
+ <div class="form-row"><label class="field">标题</label><input class="input" id="h_title" placeholder="一句话说清要干嘛，比如：帮我看看这段 Python 为什么报 KeyError"></div>
+ <div class="form-row"><label class="field">内容</label>
+ <textarea class="textarea" id="h_content" style="min-height:140px" placeholder="把情况写清楚：报错原文、你试过什么、卡在哪一步"></textarea></div>
+ <div class="form-row"><label class="field">悬赏积分</label>
+ <input class="input" type="number" id="h_points" min="0" max="500" value="0" placeholder="0 表示不给积分">
+ <div class="hint mt-10">积分不够就发不出去；没人采纳你关帖时，分原样退回。</div></div>
+ <div class="form-row"><label class="field">其他答谢</label>
+ <input class="input" id="h_note" placeholder="可留空，比如：一杯奶茶 / 请你吃食堂 / 帮你调一次代码"></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">发布</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ try {
+ await API.post('/helps', {
+ kind: $('#h_kind', m.el).value,
+ title: $('#h_title', m.el).value.trim(),
+ content: $('#h_content', m.el).value.trim(),
+ reward_points: Number($('#h_points', m.el).value) || 0,
+ reward_note: $('#h_note', m.el).value.trim()
+ });
+ toast('已发布', 'ok'); m.close(); await load();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

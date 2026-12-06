@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>管理后台</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+ .stat-card { padding: 16px; text-align: center; }
+ .stat-card b { display: block; font-size: 1.7rem; color: var(--primary); font-variant-numeric: tabular-nums; }
+ .stat-card span { font-size: .82rem; color: var(--muted); }
+ .stat-card.alert { border-color: var(--danger); background: var(--danger-soft); }
+ .stat-card.alert b { color: var(--danger-ink); }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>管理后台</h1><div class="sub" id="roleTip"></div></div>
+ </div>
+ <div class="tabs">
+ <button class="tab on" data-tab="overview">概览</button>
+ <button class="tab" data-tab="members">成员管理</button>
+ <button class="tab" data-tab="content">内容管理</button>
+ <button class="tab" data-tab="settings">站点设置</button>
+ </div>
+ <div id="view"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+// 支持 admin.html?tab=settings 这类直达链接：以前永远从「概览」开始，
+// 从别的页面点「去改上传上限」跳过来会落在概览上，看起来像设置不见了。
+let TAB = param('tab') || 'overview';
+function switchTab(t) {
+ TAB = t;
+ $$('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+ history.replaceState(null, '', 'admin.html?tab=' + t);
+ render();
+}
+(async function () {
+ await initLayout('admin', { requireAuth: true });
+ if (!isAdmin()) { $('#view').innerHTML = emptyState('你没有管理权限'); return; }
+ $('#roleTip').textContent = isSuper() ? '你是最高管理员（站长），拥有全部权限' : '你是管理员，可管理内容与同学';
+ $$('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === TAB));
+ $$('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+ render();
+})();
+
+function render() {
+ ({ overview: renderOverview, members: renderMembers, content: renderContent, settings: renderSettings })[TAB]();
+}
+
+/* --------------------------- 概览 --------------------------- */
+async function renderOverview() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const s = await API.get('/admin/stats');
+ $('#view').innerHTML = `
+ <div class="stat-grid mb-16">
+ ${[['班级成员', s.users], ['管理员', s.admins], ['被禁言', s.muted], ['论坛帖子', s.posts],
+ ['回帖', s.replies], ['通知', s.notices], ['已发布作品', s.works], ['待审核作品', s.works_pending],
+ ['学习资料', s.resources], ['意见箱待处理', s.feedback_pending], ['意见箱总数', s.feedback],
+ ['代码仓库', s.repos], ['风采内容', s.gallery], ['代办', s.todos], ['报名', s.signups]]
+ .map(([k, v]) => {
+ const alert = k === '意见箱待处理' && v > 0;
+ return `<div class="card stat-card ${alert ? 'alert' : ''}"><b>${v}</b><span>${k}</span></div>`;
+ }).join('')}
+ </div>
+ <div class="card card-pad">
+ <h3>快捷操作</h3>
+ <div class="btn-group">
+ <a class="btn" href="notices.html">发布通知</a>
+ <a class="btn" href="gallery.html">管理风采</a>
+ <a class="btn" href="forum.html">管理论坛分区</a>
+ <a class="btn" href="todos.html?tab=todo">发布代办</a>
+ <a class="btn" href="todos.html?tab=signup">发起报名</a>
+ <a class="btn" href="works.html">审核作品</a>
+ <a class="btn" href="resources.html">学习资料</a>
+ <a class="btn" href="feedback.html?tab=manage">意见箱管理${s.feedback_pending > 0 ? `（${s.feedback_pending} 条待处理）` : ''}</a>
+ </div>
+ </div>
+ ${renderBackupCard()}`;
+ initBackupCard();
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+/* --------------------------- 一键下载备份 ---------------------------
+ * 2026-11-19 加。发布到云上之后，数据存在那台机器里，没有任何接口能把它拿回来。
+ * 这个按钮就是唯一途径：点一下，把整个数据库打包下载到你自己的电脑。
+ *
+ * 只有最高管理员能看到这块 —— 包里含全班密码哈希和盐。
+ * 「预览」先告诉你要备份多少东西，免得点下去才发现是空的。
+ */
+function renderBackupCard() {
+ const isSuper = ME && ME.role === 'superadmin';
+ if (!isSuper) return '';
+ return `
+ <div class="card card-pad mt-16">
+ <h3>数据备份</h3>
+ <p class="small muted" style="margin:6px 0 12px">
+ 把整个数据库打包下载到你这台电脑上。含账号、帖子、通知、相册记录、作品、资料条目、意见箱。
+ <b>不含</b>上传的图片和文件（那些体积大，另存）。
+ </p>
+ <div class="btn-group">
+ <button class="btn" id="bkPreview">先看这次能备份到多少</button>
+ <button class="btn btn-primary" id="bkDownload">下载备份</button>
+ </div>
+ <div id="bkOut" class="small" style="margin-top:10px"></div>
+ </div>`;
+}
+
+async function initBackupCard() {
+ const pv = $('#bkPreview'), dl = $('#bkDownload'), out = $('#bkOut');
+ if (!pv || !dl) return;
+
+ pv.onclick = async () => {
+ pv.disabled = true; out.textContent = '正在统计…';
+ try {
+ const r = await API.get('/admin/backup/preview');
+ const parts = [
+ ['账号', r.users], ['通知', r.notices], ['相册记录', r.gallery],
+ ['作品', r.works], ['资料', r.resources], ['意见箱', r.feedback], ['帖子', r.posts]
+ ].filter(([, v]) => v !== null);
+ out.innerHTML = '这个时点（' + esc(r.time) + '）将有：' +
+ parts.map(([k, v]) => k + ' <b>' + v + '</b>').join('，');
+ } catch (e) { out.textContent = '统计失败：' + e.message; }
+ finally { pv.disabled = false; }
+ };
+
+ dl.onclick = () => {
+ dl.disabled = true;
+ out.textContent = '正在打包，稍等一下（数据库大的话要几秒）…';
+ // 不走 API 封装：那套只处理 JSON。这里让浏览器自己去下载文件。
+ const a = document.createElement('a');
+ a.href = '/api/admin/backup';
+ a.download = '';
+ document.body.appendChild(a);
+ a.click();
+ a.remove();
+ // 浏览器下载没法回调，只能等到两秒后把按钮放开，并提醒去"下载"文件夹看
+ setTimeout(() => {
+ dl.disabled = false;
+ out.innerHTML = '已发起下载。去浏览器的「下载」里找 <b>class-backup-*.zip</b>。' +
+ '如果没反应，可能是没有最高管理员权限，或网络中断。';
+ }, 2000);
+ };
+}
+
+/* --------------------------- 成员管理 --------------------------- */
+let MEMBERS = [];
+async function renderMembers() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const r = await API.get('/admin/users');
+ MEMBERS = r.items || [];
+ const missing = MEMBERS.filter(u => !String(u.birthday || '').trim()).length;
+ $('#view').innerHTML = `
+ <div class="flex justify-between wrap gap-10 mb-16">
+ <div class="btn-group">
+ <button class="btn btn-primary" id="importBtn">批量导入名单</button>
+ <button class="btn" id="addBtn">＋ 添加成员</button>
+ </div>
+ <div class="form-row mb-0"><input class="input input-sm" id="mSearch" placeholder="搜索姓名/学号" style="width:220px"></div>
+ </div>
+ <div class="card mb-16" style="padding:12px 16px">
+ <div class="flex items-center gap-10 wrap justify-between">
+ <div class="small">生日填写情况：<b>${MEMBERS.length - missing}</b> / ${MEMBERS.length} 位已填
+ ${missing ? `<span class="badge badge-accent">还有 ${missing} 位没填</span> 点这一行的「改生日」就能帮他们补上，补完生日榜立刻能看到` : '，全部补齐了'}</div>
+ <label class="flex items-center gap-6 small" style="cursor:pointer;white-space:nowrap"><input type="checkbox" id="mOnlyMissing"> 只看没填的</label>
+ </div>
+ </div>
+ <div class="card table-wrap" style="max-height:70vh;overflow:auto">
+ <table class="tbl"><thead><tr>
+ <th>姓名</th><th>学号</th><th>身份</th><th>性别</th><th>政治面貌</th><th>生日</th><th>状态</th><th>操作</th>
+ </tr></thead><tbody id="mBody"></tbody></table>
+ </div>`;
+ drawMembers();
+ $('#mSearch').addEventListener('input', drawMembers);
+ $('#mOnlyMissing').addEventListener('change', drawMembers);
+ $('#importBtn').onclick = importUsers;
+ $('#addBtn').onclick = addUser;
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function drawMembers() {
+ const q = ($('#mSearch')?.value || '').trim().toLowerCase();
+ const onlyMissing = $('#mOnlyMissing')?.checked;
+ const list = MEMBERS.filter(u => {
+ if (onlyMissing && String(u.birthday || '').trim()) return false;
+ return !q || u.name.toLowerCase().includes(q) || u.student_id.toLowerCase().includes(q);
+ });
+ $('#mBody').innerHTML = list.map(u => `
+ <tr>
+ <td><b>${esc(u.name)}</b></td>
+ <td class="muted">${esc(u.student_id)}</td>
+ <td>${u.role === 'superadmin' ? '<span class="badge badge-accent">站长</span>' : u.role === 'admin' ? '<span class="badge badge-primary">管理员</span>' : '<span class="badge">同学</span>'}</td>
+ <td>${esc(u.gender || '—')}</td>
+ <td>${esc(u.political || '—')}</td>
+ <td>${String(u.birthday || '').trim()
+ ? `${esc(String(u.birthday).slice(5))}${u.birthday_hidden ? ' <span class="muted small">已隐藏</span>' : ''}`
+ : '<span class="badge badge-accent">未填</span>'}</td>
+ <td>${u.muted ? `<span class="badge badge-accent">禁言至 ${fmtFull(u.muted_until)}</span>` : '<span class="badge badge-success">正常</span>'}</td>
+ <td>
+ <div class="btn-group">
+ <button class="btn btn-sm" data-bday="${u.id}">改生日</button>
+ ${isSuper() ? `<button class="btn btn-sm" data-role="${u.id}">设权限</button>` : ''}
+ ${u.muted ? `<button class="btn btn-sm" data-unmute="${u.id}">解除禁言</button>` : `<button class="btn btn-sm" data-mute="${u.id}">禁言</button>`}
+ <button class="btn btn-sm" data-reset="${u.id}">重置密码</button>
+ ${isSuper() && u.role !== 'superadmin' ? `<button class="btn btn-sm btn-danger" data-del="${u.id}">删除</button>` : ''}
+ </div>
+ </td>
+ </tr>`).join('') || `<tr><td colspan="8">${emptyState('无匹配成员')}</td></tr>`;
+
+ $$('[data-bday]').forEach(b => b.onclick = () => setBirthday(+b.dataset.bday));
+ $$('[data-role]').forEach(b => b.onclick = () => setRole(+b.dataset.role));
+ $$('[data-mute]').forEach(b => b.onclick = () => muteUser(+b.dataset.mute));
+ $$('[data-unmute]').forEach(b => b.onclick = async () => { await API.post('/admin/users/' + b.dataset.unmute + '/mute', { unmute: true }); toast('已解除禁言', 'ok'); renderMembers(); });
+ $$('[data-reset]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('将该同学密码重置为学号？')) return;
+ const r = await API.post('/admin/users/' + b.dataset.reset + '/reset-password');
+ toast('已重置为：' + r.password, 'ok');
+ });
+ $$('[data-del]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除该成员会一并删除其内容，确定吗？', { danger: true, okText: '删除' })) return;
+ await API.del('/admin/users/' + b.dataset.del); toast('已删除', 'ok'); renderMembers();
+ });
+}
+
+function setBirthday(id) {
+ const u = MEMBERS.find(x => x.id === id);
+ const m = openModal(modalHtml({
+ title: '设置生日 · ' + esc(u.name),
+ body: `<div class="form-row"><label class="field">生日</label>
+ <input class="input" type="date" id="bd" value="${esc(u.birthday || '')}"></div>
+ <div class="hint">保存后，首页「近期生日」和生日当天的祝福会自动跟着变。对外只显示「月-日」，不会显示出生年份。<br>
+ 留空保存 = 清除生日。同学自己也可以在「个人主页 → 编辑资料」里改，两边改的是同一条数据。</div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ try {
+ const r = await API.put('/admin/users/' + id + '/birthday', { birthday: $('#bd', m.el).value });
+ toast(r.user.birthday ? '生日已设为 ' + r.user.birthday.slice(5) : '已清除生日', 'ok');
+ m.close(); renderMembers();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function setRole(id) {
+ const u = MEMBERS.find(x => x.id === id);
+ const m = openModal(modalHtml({
+ title: '设置权限 · ' + esc(u.name),
+ body: `<div class="form-row"><label class="field">身份</label>
+ <select class="select" id="role">
+ <option value="member" ${u.role === 'member' ? 'selected' : ''}>普通同学</option>
+ <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>管理员</option>
+ <option value="superadmin" ${u.role === 'superadmin' ? 'selected' : ''}>最高管理员（站长）</option>
+ </select></div>
+ <div class="hint">管理员可发布通知、管理论坛、审核作品、禁言同学；最高管理员还可设置管理员、删除成员。</div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ try { await API.post('/admin/users/' + id + '/role', { role: $('#role', m.el).value }); toast('已更新', 'ok'); m.close(); renderMembers(); }
+ catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function muteUser(id) {
+ const u = MEMBERS.find(x => x.id === id);
+ const m = openModal(modalHtml({
+ title: '禁言 · ' + esc(u.name),
+ body: `<div class="form-row"><label class="field">禁言时长</label>
+ <select class="select" id="days">
+ <option value="1">1 天</option><option value="3">3 天</option><option value="7" selected>7 天</option>
+ <option value="30">30 天</option><option value="365">365 天</option>
+ </select></div>
+ <div class="form-row"><label class="field">原因（会展示给该同学）</label>
+ <input class="input" id="reason" placeholder="如：发布不当言论"></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-danger" id="save">确定禁言</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ try { await API.post('/admin/users/' + id + '/mute', { days: +$('#days', m.el).value, reason: $('#reason', m.el).value }); toast('已禁言', 'ok'); m.close(); renderMembers(); }
+ catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function addUser() {
+ const m = openModal(modalHtml({
+ title: '添加成员',
+ body: `<div class="form-row"><label class="field">姓名</label><input class="input" id="a_name"></div>
+ <div class="form-row"><label class="field">学号</label><input class="input" id="a_sid" placeholder="AAA0000xxxx"></div>
+ <div class="form-row"><label class="field">身份</label><select class="select" id="a_role"><option value="member">同学</option><option value="admin">管理员</option></select></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">添加</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ try {
+ await API.post('/admin/users', { name: $('#a_name', m.el).value.trim(), student_id: $('#a_sid', m.el).value.trim(), role: $('#a_role', m.el).value });
+ toast('已添加', 'ok'); m.close(); renderMembers();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function importUsers() {
+ const m = openModal(modalHtml({
+ title: '批量导入名单', size: 'modal-lg',
+ body: `
+ <div class="hint mb-10">每行一位同学，格式：<code class="inline">姓名,学号</code>（逗号/空格/制表符分隔均可）</div>
+ <textarea class="textarea" id="imp" style="min-height:240px;font-family:Consolas,monospace"
+ placeholder="例：周小舟,AAA0000xxxx"></textarea>
+ <div class="form-row mt-10"><label class="flex items-center gap-6"><input type="checkbox" id="upsert"> 若学号已存在则更新姓名（覆盖模式）</label></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">导入</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ const lines = $('#imp', m.el).value.split('\n').map(l => l.trim()).filter(Boolean);
+ const users = [];
+ for (const line of lines) {
+ const parts = line.split(/[,，\t;；\s]+/).filter(Boolean);
+ if (parts.length >= 2) users.push({ name: parts[0], student_id: parts[1] });
+ }
+ if (!users.length) return toast('未解析到有效数据', 'err');
+ try {
+ const r = await API.post('/admin/users/import', { users, mode: $('#upsert', m.el).checked ? 'upsert' : 'add' });
+ toast(`导入完成：新增 ${r.added}，更新 ${r.updated}，跳过 ${r.skipped}`, 'ok');
+ m.close(); renderMembers();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* --------------------------- 内容管理 --------------------------- */
+async function renderContent() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const r = await API.get('/works?all=1');
+ const pending = (r.items || []).filter(w => w.status === 'pending');
+ const banned = (r.items || []).filter(w => w.status === 'banned');
+ const row = w => `<div class="flex items-center gap-10" style="padding:10px 0;border-bottom:1px solid var(--border)">
+ <div style="flex:1;min-width:0"><b>${esc(w.title)}</b>
+ <div class="muted small">${esc(w.category)} · ${esc(w.author_name || '')} · ${fmtTime(w.created_at)}</div></div>
+ <div class="btn-group">
+ <a class="btn btn-sm" href="work.html?id=${w.id}">查看</a>
+ <button class="btn btn-sm btn-success" data-app="${w.id}">通过</button>
+ <button class="btn btn-sm btn-danger" data-ban="${w.id}">封禁</button>
+ </div></div>`;
+ $('#view').innerHTML = `
+ <div class="card card-pad mb-16">
+ <h3>待审核作品（${pending.length}）</h3>
+ ${pending.length ? pending.map(row).join('') : '<div class="muted small">暂无待审核作品</div>'}
+ </div>
+ <div class="card card-pad mb-16">
+ <h3> 已封禁作品（${banned.length}）</h3>
+ ${banned.length ? banned.map(row).join('') : '<div class="muted small">暂无封禁作品</div>'}
+ </div>`;
+ $$('[data-app]').forEach(b => b.onclick = async () => { await API.post('/works/' + b.dataset.app + '/review', { status: 'approved' }); toast('已通过', 'ok'); renderContent(); });
+ $$('[data-ban]').forEach(b => b.onclick = () => banWork(b.dataset.ban));
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+function banWork(id) {
+ const m = openModal(modalHtml({
+ title: '封禁作品',
+ body: `<div class="form-row"><label class="field">封禁原因（展示给作者）</label><input class="input" id="note" placeholder="如：内容不符合班级规范"></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-danger" id="save">确定封禁</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ await API.post('/works/' + id + '/review', { status: 'banned', note: $('#note', m.el).value });
+ toast('已封禁', 'ok'); m.close(); renderContent();
+ };
+}
+
+/* --------------------------- 站点设置 --------------------------- */
+async function renderSettings() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const r = await API.get('/admin/settings');
+ const s = r.settings || {};
+ // 上传上限单独从 /api/site 读：老库里可能还没存过这两个设置项，那里永远有默认值
+ /*
+   每日一句的初值也一起从这次 /api/site 拿 —— 用解析好的 heroDaily（永远有内容，老库也不会空），
+   这样后台编辑框里看到的就是首页真实在用的那几句。不用 settings.hero_daily 的原文：
+   那可能是空、也可能格式坏了，拿它当初值会让站长以为"句子丢了"。
+   （只调一次接口，避免 limits 和 heroDaily 来自两次不同时刻的响应。）
+ */
+ let lim = {};
+ let dailyList = [];
+ try {
+  const siteR = await API.get('/site');
+  lim = siteR.limits || {};
+  dailyList = Array.isArray(siteR.heroDaily) ? siteR.heroDaily.slice() : [];
+ } catch (e) {}
+ $('#view').innerHTML = `
+ <div class="card card-pad" style="max-width:640px">
+ <div class="form-row"><label class="field">站点名称</label><input class="input" id="s_name" value="${esc(s.site_name || '')}"></div>
+ <div class="form-row"><label class="field">副标题</label><input class="input" id="s_sub" value="${esc(s.site_subtitle || '')}"></div>
+ <div class="form-row"><label class="field">作品审核模式</label>
+ <select class="select" id="s_review">
+ <option value="off" ${s.review_mode === 'off' ? 'selected' : ''}>关闭（作品直接发布）</option>
+ <option value="on" ${s.review_mode === 'on' ? 'selected' : ''}>开启（作品需管理员审核后展示）</option>
+ </select></div>
+ <div class="form-row"><label class="field">近期生日卡片</label>
+ <select class="select" id="s_bday">
+ <option value="on" ${s.birthday_board !== 'off' ? 'selected' : ''}>开启（首页展示未来 30 天的同学生日）</option>
+ <option value="off" ${s.birthday_board === 'off' ? 'selected' : ''}>关闭（整站隐藏生日卡片）</option>
+ </select>
+ <div class="hint">只展示「月-日」，不展示出生年份；同学可在个人主页自行隐藏。</div></div>
+ <div class="form-row"><label class="field"> 点击特效（全站默认）</label>
+ <select class="select" id="s_fx">
+ <option value="off" ${s.click_effects !== 'on' ? 'selected' : ''}>关闭（默认，同学可自己开）</option>
+ <option value="on" ${s.click_effects === 'on' ? 'selected' : ''}>开启（全班点页面都有水波纹和小图标）</option>
+ </select>
+ <div class="hint">同学在「账号 → 个性化外观 → 点击特效」里可以单独改成「开启 / 关闭」；选「跟随班级」时听这里的。</div></div>
+ <div class="divider"></div>
+ <div class="bold mb-10"> 上传大小上限</div>
+ <div class="form-row flex gap-10 wrap">
+ <div style="flex:1;min-width:150px"><label class="field">开发区代码压缩包（MB）</label>
+ <input class="input" type="number" id="s_archive" min="10" max="2048" step="1" value="${lim.archive_max_mb || 200}"></div>
+ <div style="flex:1;min-width:150px"><label class="field">休闲区小游戏文件（MB）</label>
+ <input class="input" type="number" id="s_game" min="10" max="2048" step="1" value="${lim.game_max_mb || 200}"></div>
+ </div>
+ <div class="hint mb-10">可填 ${lim.min_mb || 10}～${lim.max_mb || 2048}。改完<b>立刻生效，不用重启网站</b>；压缩包的原包、解压后总量、单文件大小会一起放宽。设得越大，同学习惯传大文件时占用的磁盘和内存也越多。</div>
+ <button class="btn btn-primary" id="save">保存设置</button>
+ </div>
+ <div class="card card-pad mt-16" style="max-width:640px">
+ <h3>首屏每日一句</h3>
+ <div class="small muted" style="margin:4px 0 10px">
+ 首页第一屏日期下面那行字。按日期轮换，同一天全班看到同一句。<br>
+ 现在共 <b id="dCount">0</b> 句，今天显示：<b id="dToday" style="color:#8C2F28">—</b>
+ </div>
+ <div id="dList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+ <div class="flex gap-10 wrap">
+ <input class="input" id="dNew" maxlength="40" placeholder="写一句新的，20 字以内最好" style="flex:1;min-width:200px">
+ <button class="btn" id="dAdd">＋ 添加</button>
+ </div>
+ <div class="hint" style="margin-top:8px">一句最多 40 字，超了首屏那行会折成两行。改完点下面的「保存设置」才生效。</div>
+ </div>
+ <div class="card card-pad mt-16" style="max-width:640px">
+ <h3>倒计时提醒是怎么工作的</h3>
+ <div class="small" style="line-height:1.9">
+ 发布代办时勾「允许同学忽略」，同学就能自己点忽略；忽略后、或打勾完成后，这条不再提醒。<br>
+ 截止时间前 30 分钟，页面会弹一次窗；右下角常驻一个「待办」按钮，点开能看到所有快到点的任务和实时倒计时。<br>
+ <b>浏览器还开着</b>（包括切到后台标签页、最小化）：同学在提醒面板里点一次「开启系统通知」并允许，就能收到系统弹窗。<br>
+ <b>浏览器整个关掉</b>：网页本身已经不在运行，任何网页技术都做不到定时叫醒电脑。要覆盖这一步，只能另外做一个常驻的桌面小程序（Windows 托盘 / 开机自启），或者走手机 App 推送、微信服务号模板消息。这一步等网站用起来、确认大家真的需要再做，不用现在就投班费。
+ </div>
+ </div>`;
+ $('#save').onclick = async () => {
+ const a = Number($('#s_archive').value), g = Number($('#s_game').value);
+ if (![a, g].every(n => Number.isFinite(n) && n >= 10 && n <= 2048))
+ return toast('上传上限请填 10～2048 之间的数字', 'err');
+ try {
+ await API.put('/admin/settings', {
+ site_name: $('#s_name').value, site_subtitle: $('#s_sub').value,
+ review_mode: $('#s_review').value, birthday_board: $('#s_bday').value,
+ click_effects: $('#s_fx').value,
+ archive_max_mb: Math.floor(a), game_max_mb: Math.floor(g),
+ hero_daily: dailyList     // 每日一句，直接送数组，后端会再校验一遍
+ });
+ toast('已保存', 'ok');
+ SETTINGS.site_name = $('#s_name').value;
+ SETTINGS.click_effects = $('#s_fx').value;
+ SETTINGS.heroDaily = dailyList.slice();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+
+ /* ------------------------- 首屏每日一句 -------------------------
+  * 2026-11-22：站长和班主任要能自己改。
+  * 做法：内存里维护 dailyList，界面上增删改立即反映到列表和"今天显示"，
+  * 但要等点了上面的「保存设置」才写库 —— 避免改到一半手抖，线上已经变了一半。
+  */
+ function renderDaily(){
+   const box = $('#dList');
+   if (!dailyList.length) {
+     box.innerHTML = `<div class="small muted">还没有句子。下面加一句试试。</div>`;
+   } else {
+     box.innerHTML = dailyList.map((t, i) => `
+       <div class="flex gap-10" style="align-items:center">
+         <span class="small muted" style="width:22px;text-align:right">${i + 1}</span>
+         <input class="input" data-di="${i}" value="${esc(t)}" maxlength="40" style="flex:1">
+         <button class="btn btn-sm" data-dup="${i}" title="把这条复制一份，方便改出近似的一句">复制</button>
+         <button class="btn btn-sm btn-danger" data-ddel="${i}">删</button>
+       </div>`).join('');
+   }
+   $('#dCount').textContent = dailyList.length;
+   // 和首页同一套算法，让站长在这儿就能看到"今天上线后别人看到的是哪一句"
+   const idx = dailyList.length ? Math.floor(Date.now() / 86400000) % dailyList.length : -1;
+   $('#dToday').textContent = idx >= 0 ? dailyList[idx] : '（没有句子，首屏那行会是空的）';
+
+   box.querySelectorAll('[data-di]').forEach(el => {
+     el.oninput = () => { dailyList[Number(el.dataset.di)] = el.value.slice(0, 40); };
+     el.onblur = () => renderDaily();
+   });
+   box.querySelectorAll('[data-dup]').forEach(b => b.onclick = () => {
+     const i = Number(b.dataset.dup);
+     dailyList.splice(i + 1, 0, dailyList[i] + '');
+     renderDaily();
+   });
+   box.querySelectorAll('[data-ddel]').forEach(b => b.onclick = () => {
+     dailyList.splice(Number(b.dataset.ddel), 1);
+     renderDaily();
+   });
+ }
+ $('#dAdd').onclick = () => {
+   const v = $('#dNew').value.trim();
+   if (!v) return toast('先写一句', 'err');
+   if (dailyList.includes(v)) return toast('这句已经有了', 'err');
+   dailyList.push(v.slice(0, 40));
+   $('#dNew').value = '';
+   renderDaily();
+ };
+ $('#dNew').onkeydown = e => { if (e.key === 'Enter') $('#dAdd').click(); };
+ renderDaily();
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+</script>
+</body>
+</html>

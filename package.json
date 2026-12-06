@@ -1,0 +1,23 @@
+{
+  "name": "class-site",
+  "version": "1.0.0",
+  "description": "班级空间",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js",
+    "test": "node tools/run_all.js",
+    "reset-db": "node server/reset.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "better-sqlite3": "^12.11.1",
+    "cookie-parser": "^1.4.6",
+    "express": "^4.21.0",
+    "multer": "^1.4.5-lts.1"
+  },
+  "license": "MIT"
+}

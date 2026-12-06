@@ -1,0 +1,17 @@
+游戏：2048 · 数字合并
+来源仓库：https://github.com/gabrielecirulli/2048
+原作者：Gabriele Cirulli
+许可证：MIT（原文见本目录 LICENSE.txt）
+下载版本：master @ 478b6ec346e3
+下载日期：2026-11-06
+下载地址：https://codeload.github.com/gabrielecirulli/2048/tar.gz/refs/heads/master
+
+本目录是上述开源项目的本地副本，只做了下面这些「能在断网环境里玩、看得懂」的改动，
+游戏逻辑本身一行没改。按许可证要求保留原版权声明与许可证原文。
+
+本地化改动：
+  1. index.html：去掉作者站 / App Store / git.io 等外链，署名文字保留；删掉用不到的苹果启动图引用；界面提示改中文
+  2. index.html：底部注入中文玩法提示条与「回休闲区」链接
+  3. 删掉 meta/ 苹果启动图、Rakefile、CONTRIBUTING.md 等运行用不到的文件；字体与 js/ 全部原样保留
+
+本文件由 tools/build_games.js 依据 server/builtin_games.js 自动生成，请勿手工编辑。

@@ -1,0 +1,97 @@
+<view class="page">
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+  <view wx:elif="{{err}}" class="card card-pad">
+    <view class="bold danger">加载失败</view>
+    <view class="muted small mt-8">{{err}}</view>
+    <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+  </view>
+
+  <!-- ==================== 查看模式 ==================== -->
+  <block wx:elif="{{!edit}}">
+    <view class="card head">
+      <image wx:if="{{avatarUrl}}" class="avatar av-72" src="{{avatarUrl}}" mode="aspectFill" />
+      <view wx:else class="avatar av-72" style="background:hsl({{hue}},62%,52%)">{{initial}}</view>
+      <view class="head-name">
+        {{user.name}}
+        <text class="badge badge-primary ml-8">{{roleText}}</text>
+      </view>
+      <view class="faint small mt-8">学号：{{user.student_id}}</view>
+    </view>
+
+    <view wx:if="{{stats}}" class="card stats">
+      <view class="stat"><view class="st-n">{{stats.posts}}</view><view class="faint tiny">发帖</view></view>
+      <view class="stat"><view class="st-n">{{stats.replies}}</view><view class="faint tiny">回复</view></view>
+      <view class="stat"><view class="st-n">{{stats.works}}</view><view class="faint tiny">作品</view></view>
+      <view class="stat"><view class="st-n">{{stats.repos}}</view><view class="faint tiny">仓库</view></view>
+    </view>
+
+    <view class="card card-pad mt-20">
+      <block wx:for="{{fields}}" wx:key="k">
+        <view wx:if="{{item.value}}" class="pf-row">
+          <text class="pf-k">{{item.label}}</text>
+          <text class="pf-v">{{item.value}}</text>
+        </view>
+      </block>
+      <view wx:if="{{bio}}" class="pf-row">
+        <text class="pf-k">个人简介</text>
+        <text class="pf-v pre-wrap">{{bio}}</text>
+      </view>
+      <view wx:if="{{!fields[0].value && !fields[1].value && !bio}}" class="faint small">这位同学还没有完善资料～</view>
+    </view>
+
+    <view wx:if="{{isMe}}" class="btn btn-primary btn-block mt-24" bindtap="toggleEdit">✏️ 编辑我的资料</view>
+  </block>
+
+  <!-- ==================== 编辑模式 ==================== -->
+  <block wx:else>
+    <view class="card card-pad">
+      <view class="edit-av">
+        <image wx:if="{{avatarUrl}}" class="avatar av-72" src="{{avatarUrl}}" mode="aspectFill" />
+        <view wx:else class="avatar av-72" style="background:hsl({{hue}},62%,52%)">{{initial}}</view>
+        <view class="btn btn-sm mt-16" bindtap="pickAvatar">更换头像</view>
+      </view>
+
+      <view wx:for="{{fields}}" wx:key="k" class="ef">
+        <text class="ef-l">{{item.label}}</text>
+        <input
+          class="ef-i"
+          value="{{item.value}}"
+          placeholder="{{item.ph}}"
+          placeholder-class="ph"
+          data-k="{{item.k}}"
+          bindinput="onField"
+        />
+      </view>
+
+      <view class="ef ef-col">
+        <text class="ef-l">个人简介</text>
+        <textarea
+          class="ef-t"
+          value="{{bio}}"
+          placeholder="介绍一下自己吧～"
+          placeholder-class="ph"
+          maxlength="300"
+          bindinput="onBio"
+        />
+      </view>
+
+      <view class="btn btn-primary btn-block mt-24" bindtap="save">{{saving ? '保存中…' : '保存资料'}}</view>
+      <view class="btn btn-block mt-16" bindtap="toggleEdit">取消</view>
+    </view>
+
+    <view class="card mt-20">
+      <view class="cell" bindtap="togglePwd">
+        <view class="row gap-16"><text class="ci">🔒</text><text>修改密码</text></view>
+        <text class="cell-arrow">{{showPwd ? '⌃' : '›'}}</text>
+      </view>
+      <view wx:if="{{showPwd}}" class="pwd-box">
+        <input class="ef-i" password placeholder="原密码（默认是学号）" placeholder-class="ph" value="{{oldPwd}}" bindinput="onOldPwd" />
+        <input class="ef-i mt-16" password placeholder="新密码（至少 4 位）" placeholder-class="ph" value="{{newPwd}}" bindinput="onNewPwd" />
+        <view class="btn btn-primary btn-block mt-20" bindtap="changePwd">确认修改</view>
+      </view>
+    </view>
+  </block>
+
+</view>

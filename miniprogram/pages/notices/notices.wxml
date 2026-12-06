@@ -1,0 +1,30 @@
+<view class="page page-tab">
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+  <view wx:elif="{{err}}" class="card card-pad">
+    <view class="bold danger">加载失败</view>
+    <view class="muted small mt-8">{{err}}</view>
+    <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+  </view>
+
+  <view wx:elif="{{!items.length}}" class="empty">
+    <view class="ico">📭</view>
+    暂无通知
+  </view>
+
+  <block wx:else>
+    <view wx:for="{{items}}" wx:key="id" class="card notice-item" bindtap="open" data-id="{{item.id}}">
+      <view class="row-between">
+        <view class="ni-title grow ellipsis">{{item.title}}</view>
+        <view wx:if="{{item.headline}}" class="badge badge-primary">头条</view>
+      </view>
+      <view class="ni-sum clamp-2">{{item.summary}}</view>
+      <view class="row gap-16 mt-12 faint tiny">
+        <text>{{item.time}}</text>
+        <text wx:if="{{item.author}}">· {{item.author}}</text>
+      </view>
+    </view>
+  </block>
+
+</view>

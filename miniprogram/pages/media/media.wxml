@@ -1,0 +1,19 @@
+<view class="page">
+  <view class="card media-card">
+    <video
+      wx:if="{{url}}"
+      class="player"
+      src="{{url}}"
+      controls
+      show-center-play-btn
+      enable-play-gesture
+      object-fit="contain"
+      binderror="onError"
+    ></video>
+    <view wx:else class="loading">未收到视频地址</view>
+  </view>
+  <view class="card card-pad mt-20">
+    <view class="bold">{{title}}</view>
+    <view class="muted small mt-12">若无法播放，可在电脑上打开班级网站查看原视频。</view>
+  </view>
+</view>

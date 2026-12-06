@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>开发区</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .repo-card { cursor: pointer; }
+ .archive-drop { border: 2px dashed var(--border); border-radius: 3px; padding: 16px; background: var(--surface-2); transition: border-color .2s; }
+ .archive-drop.has-file { border-color: var(--primary); }
+ .archive-drop input[type=file] { width: 100%; font-size: .9rem; }
+ details summary { cursor: pointer; padding: 8px 0; min-height: 40px; line-height: 24px; }
+ @media (max-width: 820px) { .repo-card h3 a { display: inline-block; padding: 9px 0; } }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>开发区</h1></div>
+ <button class="btn btn-primary" id="newRepo" data-draft-open>＋ 新建仓库</button>
+ </div>
+ <div class="card card-pad mb-16">
+ <div class="form-inline">
+ <div class="form-row"><input class="input" id="search" placeholder="搜索仓库名称 / 描述"></div>
+ <select class="select" id="langFilter" style="width:auto"><option value="">全部语言</option></select>
+ <button class="btn" id="searchBtn">搜索</button>
+ </div>
+ </div>
+ <div id="listWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let LANGS = [];
+let LIMITS = {}; // 上传上限由站长在后台改，不写死在页面里
+(async function () {
+ await initLayout('dev', { requireAuth: true });
+ try { LIMITS = (await API.get('/site')).limits || {}; } catch (e) {}
+ $('#searchBtn').onclick = load;
+ $('#search').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
+ $('#langFilter').onchange = load;
+ $('#newRepo').onclick = () => newRepo();
+ await load();
+})();
+
+async function load() {
+ $('#listWrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/repos' + qs({ q: $('#search').value.trim(), language: $('#langFilter').value }));
+ LANGS = r.languages || [];
+ const cur = $('#langFilter').value;
+ $('#langFilter').innerHTML = `<option value="">全部语言</option>` + LANGS.map(l => `<option ${l === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
+ const items = r.items || [];
+ if (!items.length) { $('#listWrap').innerHTML = emptyState('还没有仓库，点右上角传一个代码压缩包吧！'); return; }
+ $('#listWrap').innerHTML = `<div class="grid grid-2">${items.map(x => `
+ <div class="card card-hover repo-card" data-id="${x.id}">
+ <h3><a href="repo.html?id=${x.id}">${esc(x.name)}</a></h3>
+ <div class="muted small ellipsis-2" style="min-height:2.6em">${esc(x.description || '暂无描述')}</div>
+ <div class="flex items-center gap-6 small muted wrap" style="margin:8px 0">
+ ${(x.languages && x.languages.length ? x.languages : (x.language ? [x.language] : []))
+ .map(l => `<span class="badge badge-primary"> ${esc(l)}</span>`).join('')}
+ ${x.archive_format ? `<span class="badge">${esc(x.archive_format)} 压缩包</span>` : ''}
+ ${x.github_url ? `<a class="badge badge-accent" style="min-height:40px;display:inline-flex;align-items:center"
+ href="${esc(x.github_url)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>` : ''}
+ </div>
+ <div class="flex items-center gap-16 small muted wrap">
+ <span>${x.star_count}</span><span>${x.file_count} 文件</span>
+ <span>${x.comment_count}</span><span>${x.downloads}</span>
+ </div>
+ <div class="small muted">${esc(x.author_name || '匿名')} · 更新于 ${fmtTime(x.updated_at)}</div>
+ </div>`).join('')}</div>`;
+ $$('.repo-card').forEach(c => c.onclick = e => { if (!e.target.closest('a')) location.href = 'repo.html?id=' + c.dataset.id; });
+ } catch (e) { $('#listWrap').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+/** 一行「文件路径 + 代码内容」，草稿恢复时也用它重建 */
+function makeFileRow(path = '', content = '') {
+ const row = el(`<div class="file-editor">
+ <div class="fh"><input class="input input-sm fpath" placeholder="文件路径，如 main.py" value="${esc(path)}">
+ <button class="btn btn-sm btn-danger rmFile">删除</button></div>
+ <textarea class="textarea fcontent" style="min-height:110px;font-family:Consolas,monospace" placeholder="粘贴代码…">${esc(content)}</textarea>
+ </div>`);
+ $('.rmFile', row).onclick = () => row.remove();
+ return row;
+}
+
+function newRepo() {
+ // 自定义草稿：除了普通输入框，把「手动填的文件行」也整组存下来，恢复时逐行重建
+ const collect = root => {
+ const s = (window.defaultSnapshot ? defaultSnapshot(root) : {});
+ s.__files = $$('.file-editor', root).map(f => ({
+ path: $('.fpath', f).value, content: $('.fcontent', f).value
+ }));
+ return s;
+ };
+ const restore = (root, s) => {
+ if (window.defaultRestore) defaultRestore(root, s);
+ if (!Array.isArray(s.__files)) return;
+ const box = $('#files', root);
+ if (!box) return;
+ box.innerHTML = '';
+ for (const f of s.__files) box.appendChild(makeFileRow(f.path, f.content));
+ };
+
+ const m = openModal(modalHtml({
+ title: '新建仓库', size: 'modal-lg',
+ body: `
+ <div class="archive-drop" id="drop">
+ <div class="bold mb-6"> 直接传一个代码压缩包（最省事）</div>
+ <div class="hint mb-10">支持 <b>zip / tgz / tar.gz / tar / 7z / rar</b>，最大 <b id="r_maxmb">200</b>MB（站长可在后台改）。传上去自动展开，并按包里的文件<b>自动认出 Python / JavaScript / Java 等语言</b>，不用自己填。</div>
+ <input class="input" id="r_file" type="file" accept=".zip,.tgz,.tar.gz,.tar,.7z,.rar,.gz" data-no-draft>
+ <div class="hint mt-6" id="r_fileinfo"></div>
+ <button class="btn btn-primary btn-block mt-10" id="saveArchive">上传并一键解压</button>
+ </div>
+ <div class="divider"></div>
+ <div class="bold mb-10"> 或者：只贴一个 GitHub 仓库链接</div>
+ <div class="form-row"><input class="input" id="r_github" type="url" placeholder="https://github.com/用户名/仓库名"></div>
+ <div class="hint mb-10">不用传代码也能建仓库：同学点卡片就直接去 GitHub 看源码。只收 github.com 的 https 链接。</div>
+ <button class="btn btn-primary btn-block" id="saveGithub">用链接创建仓库</button>
+ <div class="divider"></div>
+ <div class="form-row"><label class="field">仓库名称</label>
+ <input class="input" id="r_name" placeholder="留空就用压缩包文件名 / GitHub 仓库名"></div>
+ <div class="form-row"><label class="field">语言（自动识别，可补充）</label>
+ <input class="input" id="r_lang" placeholder="留空即可；想额外加标签可填 Python / C++ …"></div>
+ <div class="form-row"><label class="field">描述</label>
+ <textarea class="textarea" id="r_desc" style="min-height:70px"></textarea></div>
+ <div class="divider"></div>
+ <details id="manualBox">
+ <summary>或者：手动一个个填文件（不用压缩包 / 链接时点这里）</summary>
+ <div class="flex justify-between items-center mb-10 mt-10">
+ <label class="field mb-0">代码文件</label>
+ <button class="btn btn-sm" id="addFile">＋ 添加文件</button>
+ </div>
+ <div id="files"></div>
+ <div class="hint">每个文件填写路径与内容（可直接粘贴代码）；写 <code>main.py</code> 就会自动打上 Python 标签。</div>
+ </details>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn" id="saveManual">手动创建仓库</button>`
+ }), { collect, restore });
+
+ const filesBox = $('#files', m.el);
+ if (!$$('.file-editor', m.el).length) filesBox.appendChild(makeFileRow('README.md', '# 项目说明\n\n在这里写点什么吧～'));
+ $('#addFile', m.el).onclick = () => filesBox.appendChild(makeFileRow());
+ $('#r_maxmb', m.el).textContent = LIMITS.archive_max_mb || 200;
+
+ $('#r_file', m.el).onchange = () => {
+ const f = $('#r_file', m.el).files[0];
+ $('#r_fileinfo', m.el).textContent = f ? `已选：${f.name}（${(f.size / 1024).toFixed(0)} KB）` : '';
+ $('#drop', m.el).classList.toggle('has-file', !!f);
+ };
+
+ $('#saveArchive', m.el).onclick = async () => {
+ const file = $('#r_file', m.el).files[0];
+ if (!file) return toast('请先选一个压缩包', 'err');
+ const btn = $('#saveArchive', m.el);
+ btn.disabled = true; btn.textContent = '正在上传并解压…';
+ try {
+ const fd = new FormData();
+ fd.append('file', file);
+ fd.append('name', $('#r_name', m.el).value.trim());
+ fd.append('language', $('#r_lang', m.el).value.trim());
+ fd.append('description', $('#r_desc', m.el).value);
+ const res = await fetch('/api/repos/from-archive', { method: 'POST', body: fd, credentials: 'same-origin' });
+ let d = {}; try { d = await res.json(); } catch (e) {}
+ if (!res.ok) throw new Error(d.error || '上传失败');
+ m.clearDraft();
+ toast(`已展开 ${d.file_count} 个文件（${d.format}）`, 'ok');
+ location.href = 'repo.html?id=' + d.id;
+ } catch (e) {
+ toast(e.message, 'err');
+ btn.disabled = false; btn.textContent = '上传并一键解压';
+ }
+ };
+
+ /** 只贴 GitHub 链接、一个文件都不传：第三种建仓库方式 */
+ $('#saveGithub', m.el).onclick = async () => {
+ const url = $('#r_github', m.el).value.trim();
+ if (!url) return toast('请先填 GitHub 仓库链接', 'err');
+ const guessed = url.split('/').filter(Boolean).pop().replace(/\.git$/i, '');
+ const body = {
+ name: $('#r_name', m.el).value.trim() || guessed || '我的 GitHub 仓库',
+ language: $('#r_lang', m.el).value.trim(),
+ description: $('#r_desc', m.el).value,
+ github_url: url, files: []
+ };
+ const btn = $('#saveGithub', m.el);
+ btn.disabled = true;
+ try {
+ const r = await API.post('/repos', body);
+ m.clearDraft(); toast('仓库已创建', 'ok');
+ location.href = 'repo.html?id=' + r.id;
+ } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
+ };
+
+ $('#saveManual', m.el).onclick = async () => {
+ const files = $$('.file-editor', m.el)
+ .map(f => ({ path: $('.fpath', f).value.trim(), content: $('.fcontent', f).value }))
+ .filter(f => f.path);
+ const body = {
+ name: $('#r_name', m.el).value.trim(),
+ language: $('#r_lang', m.el).value.trim(),
+ description: $('#r_desc', m.el).value, files,
+ github_url: $('#r_github', m.el).value.trim()
+ };
+ if (!body.name) return toast('仓库名称不能为空', 'err');
+ try {
+ const r = await API.post('/repos', body);
+ m.clearDraft();
+ toast('创建成功', 'ok');
+ location.href = 'repo.html?id=' + r.id;
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

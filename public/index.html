@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>首页</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ /* ---- 生日贺卡（仅当天寿星本人可见） ---- */
+ .bday-hero { background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--danger); border-radius: 0; }
+ .bday-hero-inner { display: flex; gap: 16px; align-items: flex-start; padding: 18px; }
+ .bday-stamp {
+ flex: none; display: inline-block; padding: 3px 8px; border: 1px solid var(--danger);
+ color: var(--danger); font-size: .72rem; font-weight: 700; letter-spacing: .12em;
+ }
+ .bday-title {
+ font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+ font-size: 1.2rem; font-weight: 700;
+ }
+ .bday-msg { margin-top: 6px; line-height: 1.7; }
+ .bday-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+ .bday-tip { margin-top: 10px; font-size: .8rem; opacity: .72; }
+ .bday-thumbs { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 18px 18px; }
+ .bday-thumb { position: relative; width: 76px; height: 76px; border-radius: 3px; overflow: hidden; background: var(--surface-3); }
+ .bday-thumb img { width: 100%; height: 100%; object-fit: cover; }
+ .bday-thumb button { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border: 0; border-radius: 50%;
+ background: rgba(0,0,0,.6); color: #fff; cursor: pointer; font-size: .8rem; line-height: 1; }
+ @media (max-width: 560px) { .bday-hero-inner { padding: 15px; gap: 12px; } }
+ /* 通知栏里的生日祝福换个颜色，一眼能认出来 */
+ .marquee-item.is-bday { color: var(--danger); font-weight: 600; }
+
+ /* 截止日期标签：三种紧迫度 */
+ .deadline-tag { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 2px; font-size: .8rem; font-weight: 600; }
+ .deadline-tag.dl-overdue { background: var(--danger-soft); color: var(--danger-ink); }
+ .deadline-tag.dl-urgent { background: var(--warn-soft); color: var(--warn-ink); }
+ .deadline-tag.dl-normal { background: var(--surface-3); color: var(--text-soft); }
+</style>
+</head>
+<body>
+<div class="container">
+ <!-- 通知头条：提到最上面，功能优先 -->
+ <div class="headline-bar" id="headlineBar" style="display:none">
+ <span class="headline-label">头条</span>
+ <div class="marquee"><div class="marquee-inner" id="marqueeInner"></div></div>
+ </div>
+
+ <!-- 报头：像一张班级小报的刊头（2026-11-23 删掉 kicker 一行：导航已有"示例班级"，
+      下面再报"班级空间"，三行互相重复，站长嫌累赘） -->
+ <section class="hero" id="hero">
+ <div class="hero-main">
+ <h1 id="heroTitle">班级空间</h1>
+ <p class="hero-daily" id="heroDaily"></p>
+ <div class="hero-meta">
+ <div id="heroSub">班级空间</div>
+ <div id="heroDate"></div>
+ </div>
+ </div>
+ </section>
+
+ <!-- 未登录提示（登录后为空） -->
+ <div id="welcomeNote"></div>
+
+ <!-- 生日贺卡（只有当天寿星本人能看到） -->
+ <section class="card bday-hero mb-16" id="bdayHero" style="display:none"></section>
+
+ <!-- 班级风采：3D 层叠 / 平铺，右下角切换（2026-11-19） -->
+ <section class="photo-plate mb-16" id="photoPlate" data-sc="3d">
+ <div class="plate-head">
+ <div><span class="eyebrow">班级影像</span><h2>班级风采</h2></div>
+ <a class="text-link" href="gallery.html">全部 →</a>
+ </div>
+ <div id="sc3d" class="sc3d"></div>
+ <div id="carouselWrap"></div>
+ <div class="sc-toggle" id="scToggle" role="group" aria-label="展示方式">
+ <button type="button" data-sc="3d" class="on">3D 层叠</button>
+ <button type="button" data-sc="flat">平铺</button>
+ </div>
+ </section>
+
+ <div class="home-grid">
+ <main>
+ <!-- 班级通知（独立主区块，截止日期突出） -->
+ <section class="card" id="noticeCard">
+ <div class="card-head">
+ <h2>班级通知</h2>
+ <a class="text-link" href="notices.html">全部 →</a>
+ </div>
+ <div id="latestNotices"></div>
+ </section>
+
+ <!-- 论坛最新 -->
+ <section class="card mt-16">
+ <div class="card-head"><h2>论坛最新</h2><a class="text-link" href="forum.html">进入论坛 →</a></div>
+ <div id="latestPosts"></div>
+ </section>
+ </main>
+
+ <aside class="home-side">
+ <section class="card">
+ <div class="card-head"><h2>我的代办</h2><a class="text-link" href="todos.html">查看</a></div>
+ <div id="myTodos"></div>
+ </section>
+ <section class="card mt-16" id="bdayCard" style="display:none">
+ <div class="card-head"><h2>近期生日</h2><span class="muted small" id="bdaySub"></span></div>
+ <div id="bdayList"></div>
+ </section>
+ </aside>
+ </div>
+
+ <!-- 去处：整幅放在两栏下面，按四组铺开，不把右栏拉得特别长 -->
+ <section class="dir mt-24">
+ <div class="dir-head">去处</div>
+ <div id="quickEntries" class="dir-groups"></div>
+ </section>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let BDAY_DATA = null; // /api/birthday/today 的返回（首页滚动祝福 + 生日照片 + 寿星信息）
+
+/** 截止日期格式化：返回 { icon, text, cls } 三种紧迫度 */
+function fmtDeadline(deadline) {
+ if (!deadline) return null;
+ const d = new Date(String(deadline).replace(' ', 'T'));
+ if (isNaN(d)) return null;
+ const now = new Date();
+ const diffMs = d.getTime() - now.getTime();
+ const diffDays = Math.floor(diffMs / 86400000);
+ const p = n => String(n).padStart(2, '0');
+ const dateStr = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+ if (diffMs < 0) return { text: `已过期 · ${dateStr}`, cls: 'dl-overdue' };
+ if (diffDays <= 1) return { text: `今天/明天截止 · ${dateStr}`, cls: 'dl-urgent' };
+ if (diffDays <= 3) return { text: `${diffDays} 天后截止 · ${dateStr}`, cls: 'dl-urgent' };
+ return { text: `截止 ${dateStr}`, cls: 'dl-normal' };
+}
+
+/** 报头右侧的日期：只写“年月日 + 星期”，不猜教学周（猜错比不写更糟） */
+function heroDateLine() {
+ const d = new Date();
+ const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+ const p = n => String(n).padStart(2, '0');
+ return `${d.getFullYear()} 年 ${p(d.getMonth() + 1)} 月 ${p(d.getDate())} 日 · 星期${week}`;
+}
+
+(async function () {
+ const { me } = await initLayout('home', { requireAuth: false });
+ // 2026-11-23：heroKicker（"班级空间"小字）删了 —— 导航栏已有"示例班级"，
+ // 大标题也是"示例班级"，三处互相报一遍名字，站长说累赘。校名留在登录页和页脚就够。
+ $('#heroSub').textContent = SETTINGS.site_subtitle || '班级空间';
+ $('#heroTitle').textContent = '班级空间';
+ $('#heroDate').textContent = heroDateLine();
+ /*
+    每日一句：2026-11-22 起不再写死在这里，改由 /api/site 的 heroDaily 给
+    （后台「站点设置 → 首屏每日一句」可以增删改，不用重新发布整站）。
+    下面这几句只是接口万一拿不到时的兜底 —— 首屏不能因为一个接口挂了就空一行。
+    按日期轮换，同一天所有人看到同一句。
+ */
+ const DAILY_FALLBACK = [
+ '我们把日子，过成了故事。',
+ '把平凡的日子，过得有声有色。',
+ '这里是我们，共同的地方。',
+ '有些瞬间，值得留久一点。',
+ '四年之后，我们会记得什么？'
+ ];
+ const DAILY = (Array.isArray(SETTINGS.heroDaily) && SETTINGS.heroDaily.length)
+ ? SETTINGS.heroDaily : DAILY_FALLBACK;
+ const dailyEl = $('#heroDaily');
+ if (dailyEl) dailyEl.textContent = DAILY[Math.floor(Date.now()/86400000) % DAILY.length];
+
+ // 未登录提示：贴在报头下面的一张便签
+ if (!me) {
+ $('#welcomeNote').innerHTML = `<div class="note">
+ <div><b>${esc(SETTINGS.site_name || '班级空间')}</b>
+ <div class="small">通知、代办、学习资料和作品都放在这儿。登录后可以发帖、报名、传文件。</div></div>
+ <a class="btn btn-primary btn-sm" href="login.html">登录</a>
+ </div>`;
+ }
+
+ // “去处”目录：按班务 / 交流 / 学习 / 其他分组，一行行文字，不再铺十张卡
+ const entries = [
+ { g: '班务', href: 'notices.html', t: '通知', d: '截止时间与附件' },
+ { g: '班务', href: 'todos.html', t: '代办 · 报名', d: '个人待办与活动报名' },
+ { g: '班务', href: 'teambuilding.html', t: '班级活动', d: '活动 · 点子 · 照片墙' },
+ { g: '班务', href: 'league.html', t: '团建', d: '学习内容打卡' },
+ { g: '交流', href: 'forum.html', t: '论坛', d: '课程 / 科研 / 闲聊分区' },
+ { g: '交流', href: 'helps.html', t: '求助悬赏', d: '提问与积分悬赏' },
+ { g: '交流', href: 'works.html', t: '作品', d: '摄影 / 文章 / 绘画' },
+ { g: '交流', href: 'gallery.html', t: '风采', d: '148 张班级照片' },
+ { g: '学习', href: 'resources.html', t: '资料', d: '课件 / 真题 / 笔记' },
+ { g: '学习', href: 'exam.html', t: '考试打卡', d: '打卡 / 互助 / 鼓励' },
+ { g: '学习', href: 'links.html', t: '常用链接', d: '教务 / 图书馆 / 邮箱' },
+ { g: '学习', href: 'dev.html', t: '开发区', d: '代码仓库与压缩包' },
+ { g: '其他', href: 'fun.html', t: '休闲区', d: '6 个离线小游戏' },
+ { g: '其他', href: 'identity.html', t: '班徽班服', d: '班徽 / 班服 / 班歌' },
+ { g: '其他', href: 'members.html', t: '成员', d: '全班同学' },
+ { g: '其他', href: 'feedback.html', t: '意见箱', d: '匿名提建议' }
+ ];
+ const groups = [];
+ for (const e of entries) {
+ let g = groups.find(x => x.name === e.g);
+ if (!g) groups.push(g = { name: e.g, items: [] });
+ g.items.push(e);
+ }
+ $('#quickEntries').innerHTML = groups.map(g => `<div class="dir-group">
+ <div class="dir-label">${g.name}</div>
+ ${g.items.map(e => `<a class="dir-link" href="${e.href}"><span>${e.t}</span><small>${e.d}</small></a>`).join('')}
+ </div>`).join('');
+
+ // 生日祝福：当天寿星 + 祝福语 + 生日照片（公开接口，未登录也能看到滚动祝福）
+ try { BDAY_DATA = await API.get('/birthday/today'); } catch (e) { /* 非关键路径，失败静默 */ }
+
+ // 通知头条 + 通知列表（生日祝福排在头条最前面）
+ try {
+ const n = await API.get('/notices');
+ const items = n.items || [];
+ const headlines = items.filter(it => it.is_headline);
+
+ const parts = [];
+ if (BDAY_DATA && BDAY_DATA.enabled) {
+ for (const x of (BDAY_DATA.items || []))
+ parts.push(`<span class="marquee-item is-bday">${esc(x.message || ('祝 ' + x.name + ' 生日快乐'))}</span>`);
+ }
+ for (const it of headlines)
+ parts.push(`<span class="marquee-item" data-id="${it.id}"><span class="dot">●</span>${esc(it.title)}</span>`);
+
+ if (parts.length) {
+ $('#headlineBar').style.display = '';
+ const box = document.querySelector('.marquee');
+ const inner = $('#marqueeInner');
+ const html = parts.join('');
+ // 只有一条短头条时不要复制：宽屏上会出现两条一模一样的标题。
+ // 先按单份渲染，量一次宽度；确实放不下才复制一份做无缝滚动。
+ inner.innerHTML = html;
+ inner.style.animation = 'none';
+ inner.style.position = 'static';
+ requestAnimationFrame(() => {
+ if (inner.scrollWidth > box.clientWidth + 1) {
+ inner.innerHTML = html + html;
+ inner.style.position = 'absolute';
+ inner.style.animation = '';
+ }
+ $$('#marqueeInner .marquee-item').forEach(s => {
+ if (!s.dataset.id) return; // 生日祝福不是通知，不可点
+ s.addEventListener('click', () => location.href = 'notice.html?id=' + s.dataset.id);
+ });
+ });
+ }
+ $('#latestNotices').innerHTML = items.slice(0, 8).map(it => {
+ const dl = it.deadline ? fmtDeadline(it.deadline) : null;
+ return `<a class="post-item" href="notice.html?id=${it.id}" style="text-decoration:none">
+ <div style="flex:1;min-width:0">
+ <span class="title ellipsis-2">${esc(it.title)}</span>
+ <div class="sub">
+ <span>${fmtTime(it.created_at)}</span>
+ ${dl ? `<span class="deadline-tag ${dl.cls}">${dl.text}</span>` : ''}
+ </div>
+ </div></a>`;
+ }).join('') || emptyState('暂无通知');
+ } catch (e) { $('#latestNotices').innerHTML = emptyState('暂无通知'); }
+
+ // 风采轮播（生日照片置顶；其余：合影优先，每个活动取 2 张，最多 18 张）
+ try {
+ /* 首页只要 24 条：原来拉全量 148 条要 50KB JSON（2026-11-19） */
+ const g = await API.get('/gallery?limit=24');
+ const all = g.items || [];
+ const byCat = {};
+ for (const it of all) (byCat[it.category || '班级活动'] ||= []).push(it);
+ const picked = [...(byCat['班级合影'] || []).slice(0, 4)];
+ for (const [cat, list] of Object.entries(byCat)) {
+ if (cat === '班级合影') continue;
+ picked.push(...list.filter(x => x.type !== 'video').slice(0, 2));
+ }
+ const feed = [...birthdayPhotos(), ...picked].slice(0, 18);
+ renderCarousel(feed);
+ renderShowcase(feed);
+ } catch (e) { $('#carouselWrap').innerHTML = emptyState('暂无风采内容'); }
+
+ // 寿星本人：展示生日贺卡（可上传照片 / 改祝福语）
+ renderBirthdayHero();
+
+ // 论坛最新
+ if (me) {
+ try {
+ const secs = await API.get('/forum/sections');
+ const list = (secs.items || []).filter(s => s.last_title);
+ $('#latestPosts').innerHTML = list.length ? list.slice(0, 6).map(s =>
+ `<a class="post-item" href="forum.html?section=${s.id}" style="text-decoration:none">
+ <div class="section-icon" aria-hidden="true"></div>
+ <div style="flex:1;min-width:0">
+ <span class="title truncate">${esc(s.last_title)}</span>
+ <div class="sub"><span>${esc(s.name)}</span><span>${fmtTime(s.last_time)}</span></div>
+ </div></a>`).join('') : emptyState('论坛还没有帖子，来发第一帖吧！');
+ } catch (e) { $('#latestPosts').innerHTML = emptyState('加载失败'); }
+
+ // 我的代办
+ try {
+ const t = await API.get('/todos');
+ const list = (t.items || []).filter(x => !x.completed).slice(0, 5);
+ $('#myTodos').innerHTML = list.length ? list.map(x =>
+ `<div class="post-item" style="padding:11px 18px">
+ <div style="flex:1;min-width:0"><span class="title ellipsis-2">${esc(x.title)}</span>
+ <div class="sub">${x.due_time ? `<span class="${isOverdue(x.due_time) ? 'badge badge-accent' : ''}">截止 ${fmtFull(x.due_time)}</span>` : '<span>无截止时间</span>'}</div></div>
+ </div>`).join('') : emptyState('暂无待办，真棒！');
+ } catch (e) { $('#myTodos').innerHTML = emptyState('暂无代办'); }
+
+ // 近期生日（未来 30 天；只显示「月-日」，不含出生年份/年龄）
+ if (SETTINGS.birthday_board !== 'off') {
+ try {
+ const b = await API.get('/auth/birthdays');
+ if (b.enabled) {
+ const items = b.items || [];
+ $('#bdayCard').style.display = '';
+ $('#bdaySub').textContent = items.length ? `未来 30 天 · ${items.length} 位` : '';
+ $('#bdayList').innerHTML = items.length ? items.map(x => `
+ <a class="post-item" href="profile.html?id=${x.id}" style="text-decoration:none;padding:11px 18px">
+ ${avatar(x.name, x.avatar, 32)}
+ <div style="flex:1;min-width:0">
+ <span class="title truncate">${esc(x.name)}</span>
+ <div class="sub"><span>${esc(x.md)}</span></div>
+ </div>
+ ${x.is_today ? '<span class="badge badge-accent">今天</span>'
+ : `<span class="muted small">${x.days} 天后</span>`}
+ </a>`).join('') : emptyState('未来 30 天没有同学过生日');
+ }
+ } catch (e) { /* 生日卡片不是关键路径，失败时静默 */ }
+ }
+
+ /*
+   2026-11-20 按站长要求删掉首屏那排「50 班级成员 / 2 论坛帖子 / …」统计。
+   它占一行高度，信息量却很低 —— 谁都能在「成员」页看到人数。
+
+   顺带省掉四次接口请求（/auth/users、/works、/repos、/forum/sections）。
+   其中 /auth/users 会把全班名单拉给任何访客，虽然学号已经打码，
+   但为了显示一个数字去拉全班名单本来就不划算。
+ */
+ } else {
+ $('#latestPosts').innerHTML = `<div class="empty"><span class="empty-rule" aria-hidden="true"></span>登录后查看论坛动态<br><br><a class="btn btn-primary" href="login.html">登录</a></div>`;
+ $('#myTodos').innerHTML = emptyState('登录后查看');
+ }
+})();
+
+/* ------------------------- 班级风采：3D 层叠 / 平铺 ------------------------- */
+/*
+  2026-11-19 重做：
+  之前 3D 由全局脚本凭空造 4 张卡片、路径写死，卡片只有 170×212 还互相压着，
+  占了一整块地方却只露出一小条，而且没法切回普通展示。
+  现在改成这里自己渲染：
+    · 3D 用同一批真实照片排成一排，整张都露出来
+    · 左右两侧按钮翻页，照片多也能看全
+    · 点任意一张放大看大图，大图里还能左右翻、Esc 关
+    · 右下角在「3D 层叠」和「平铺」之间切，选择记在本机
+*/
+const SC_KEY = 'classsite:showcase';
+const SC_VISIBLE = 5;              // 一屏最多排几张
+const SC = { all: [], idx: 0 };
+
+function scPref() {
+  try { return localStorage.getItem(SC_KEY) === 'flat' ? 'flat' : '3d'; } catch (e) { return '3d'; }
+}
+function scApply(mode) {
+  const plate = document.getElementById('photoPlate');
+  if (!plate) return;
+  plate.dataset.sc = mode === 'flat' ? 'flat' : '3d';
+  document.querySelectorAll('#scToggle button').forEach(b => b.classList.toggle('on', b.dataset.sc === plate.dataset.sc));
+  try { localStorage.setItem(SC_KEY, plate.dataset.sc); } catch (e) {}
+}
+function bindScToggle() {
+  const t = document.getElementById('scToggle');
+  if (!t || t.dataset.bound) return;
+  t.dataset.bound = '1';
+  t.addEventListener('click', e => {
+    const b = e.target.closest('button[data-sc]');
+    if (!b) return;
+    scApply(b.dataset.sc);
+  });
+  scApply(scPref());
+}
+
+/** 相册缩略图地址（2026-11-19）
+ *  assets/gallery 下每张照片都有配套的 -thumb.jpg：40KB 对 272KB。
+ *  列表、轮播、3D 全部用缩略图，只有点开大图才加载原图 —— 首页首屏从 1.4MB 降到 0.3MB。
+ */
+function thumbOf(url) {
+  return /\.(jpe?g|png|webp)$/i.test(url || '') ? url.replace(/\.(jpe?g|png|webp)$/i, '-thumb.jpg') : url;
+}
+
+/** 以当前索引为中心的 5 张（照片不够 5 张就全显示，不重复） */
+function scWindow() {
+  const n = SC.all.length;
+  if (!n) return [];
+  if (n <= SC_VISIBLE) return SC.all.map((it, i) => ({ it, real: i }));
+  const half = Math.floor(SC_VISIBLE / 2);
+  const out = [];
+  for (let k = -half; k <= half; k++) {
+    let i = (SC.idx + k) % n;
+    if (i < 0) i += n;
+    out.push({ it: SC.all[i], real: i });
+  }
+  return out;
+}
+
+function scRender() {
+  const box = document.getElementById('sc3d');
+  if (!box) return;
+  const win = scWindow();
+  if (!win.length) { box.innerHTML = ''; return; }
+  const mid = Math.floor(win.length / 2);
+
+  box.innerHTML = `
+    <div class="sc3d-stage" data-n="${win.length}">
+      ${win.map((x, k) => {
+        const off = k - mid;
+        return `<button type="button" class="sc3d-item" data-i="${x.real}"
+                  style="--off:${off};--tz:${off === 0 ? 24 : -Math.abs(off) * 46};z-index:${10 - Math.abs(off)}"
+                  aria-label="放大查看 ${esc(x.it.title)}">
+          <img src="${esc(thumbOf(x.it.url))}" alt="${esc(x.it.title)}" loading="lazy" decoding="async">
+          <span class="sc3d-cap">${esc(x.it.title)}</span>
+        </button>`;
+      }).join('')}
+    </div>
+    ${SC.all.length > 1 ? `
+      <button type="button" class="sc3d-nav prev" id="scPrev" aria-label="上一张">‹</button>
+      <button type="button" class="sc3d-nav next" id="scNext" aria-label="下一张">›</button>
+      <div class="sc3d-dots" id="scDots">${SC.all.map((_, i) =>
+        `<i data-i="${i}" class="${i === SC.idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
+
+  const stage = box.querySelector('.sc3d-stage');
+  box.onmousemove = e => {
+    const r = box.getBoundingClientRect();
+    stage.style.setProperty('--ry', (((e.clientX - r.left) / r.width - .5) * 12).toFixed(2) + 'deg');
+  };
+  box.onmouseleave = () => stage.style.setProperty('--ry', '0deg');
+
+  const prev = box.querySelector('#scPrev');
+  const next = box.querySelector('#scNext');
+  if (prev) prev.onclick = e => { e.stopPropagation(); scStep(-1); };
+  if (next) next.onclick = e => { e.stopPropagation(); scStep(1); };
+  box.querySelectorAll('.sc3d-item').forEach(el => {
+    el.addEventListener('click', () => scLightbox(+el.dataset.i));
+  });
+  box.querySelectorAll('#scDots i').forEach(d => {
+    d.addEventListener('click', () => { SC.idx = +d.dataset.i; scRender(); });
+  });
+}
+
+function scStep(d) {
+  const n = SC.all.length;
+  if (!n) return;
+  SC.idx = (SC.idx + d + n) % n;
+  scRender();
+}
+
+/** 大图预览：左右翻、Esc 关、点空白处关 */
+function scLightbox(i) {
+  if (!SC.all.length) return;
+  SC.idx = i;
+  scRender();                       // 缩略图跟着对准
+
+  const mask = document.createElement('div');
+  mask.className = 'sc-lb';
+  mask.innerHTML = `
+    <button type="button" class="sc-lb-x" aria-label="关闭">×</button>
+    <button type="button" class="sc-lb-nav prev" aria-label="上一张">‹</button>
+    <img class="sc-lb-img" src="" alt="">
+    <button type="button" class="sc-lb-nav next" aria-label="下一张">›</button>
+    <div class="sc-lb-cap"></div>
+    <div class="sc-lb-tip">← → 翻页 · Esc 关闭</div>`;
+  document.body.appendChild(mask);
+  document.body.style.overflow = 'hidden';
+
+  const img = mask.querySelector('.sc-lb-img');
+  const cap = mask.querySelector('.sc-lb-cap');
+  let cur = i;
+
+  function show(k) {
+    const n = SC.all.length;
+    cur = ((k % n) + n) % n;
+    const it = SC.all[cur];
+    img.src = it.url;
+    img.alt = it.title || '';
+    cap.textContent = (it.title || '') + (it.category ? '  ·  ' + it.category : '');
+  }
+  function close() {
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', onKey);
+    mask.remove();
+  }
+  function onKey(e) {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft') show(cur - 1);
+    else if (e.key === 'ArrowRight') show(cur + 1);
+  }
+
+  show(i);
+  mask.querySelector('.sc-lb-x').onclick = close;
+  mask.querySelector('.sc-lb-nav.prev').onclick = e => { e.stopPropagation(); show(cur - 1); };
+  mask.querySelector('.sc-lb-nav.next').onclick = e => { e.stopPropagation(); show(cur + 1); };
+  mask.addEventListener('click', e => { if (e.target === mask) close(); });
+  document.addEventListener('keydown', onKey);
+}
+
+function renderShowcase(items) {
+  bindScToggle();
+  SC.all = (items || []).filter(x => x.type !== 'video');
+  SC.idx = 0;
+  scRender();
+}
+
+/* ------------------------- 轮播实现 ------------------------- */
+function renderCarousel(items) {
+ const wrap = document.getElementById('carouselWrap');
+ if (!items.length) { wrap.innerHTML = emptyState('暂无风采内容'); return; }
+ const slides = items.map(it => `
+ <div class="carousel-slide" data-id="${it.id}" data-bday="${it.bday ? 1 : 0}"
+ data-url="${esc(it.url)}" data-title="${esc(it.title)}">
+ ${it.type === 'video'
+ /* 2026-11-22 省流：同 gallery.html，轮播里的视频卡片改用封面图，不预载整段视频 */
+ ? `<img src="${esc(it.cover || thumbOf(it.url))}" alt="${esc(it.title)}" loading="lazy" decoding="async">`
+ : `<img src="${esc(thumbOf(it.url))}" alt="${esc(it.title)}" loading="lazy" decoding="async">`}
+ <div class="slide-caption">${esc(it.title)}<small>${it.bday
+ ? '生日照片 · 明天自动清除'
+ : `${esc(it.category || '')} · ${fmtTime(it.created_at)}`}</small></div>
+ </div>`).join('');
+ wrap.innerHTML = `<div class="carousel">
+ <div class="carousel-track" id="track">${slides}</div>
+ <button class="carousel-nav prev" id="cPrev">‹</button>
+ <button class="carousel-nav next" id="cNext">›</button>
+ <div class="carousel-dots" id="cDots">${items.map((_, i) => `<i data-i="${i}" class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>
+ </div>`;
+ let idx = 0; const track = $('#track'); const n = items.length;
+ const go = i => { idx = (i + n) % n; track.style.transform = `translateX(-${idx * 100}%)`; $$('#cDots i').forEach((d, k) => d.classList.toggle('on', k === idx)); };
+ $('#cPrev').onclick = () => go(idx - 1);
+ $('#cNext').onclick = () => go(idx + 1);
+ $$('#cDots i').forEach(d => d.onclick = () => go(+d.dataset.i));
+
+ const start = () => { timer = setInterval(() => go(idx + 1), 5000); };
+ let timer = null; start();
+
+ // 鼠标设备：悬停暂停；触屏设备不绑定鼠标事件（否则 tap 触发 mouseenter 后再无 mouseleave，自动播放会永久停摆）
+ if (window.matchMedia('(hover: hover)').matches) {
+ wrap.addEventListener('mouseenter', () => clearInterval(timer));
+ wrap.addEventListener('mouseleave', () => { clearInterval(timer); start(); });
+ }
+
+ // 触屏：左右滑动切换，滑动过程中暂停自动播放
+ let sx = 0, sy = 0, moved = false, swipedAt = 0;
+ wrap.addEventListener('touchstart', e => {
+ const t = e.changedTouches[0]; sx = t.clientX; sy = t.clientY; moved = false;
+ clearInterval(timer);
+ }, { passive: true });
+ wrap.addEventListener('touchmove', e => {
+ const t = e.changedTouches[0];
+ if (Math.abs(t.clientX - sx) > Math.abs(t.clientY - sy) + 6) moved = true;
+ }, { passive: true });
+ wrap.addEventListener('touchend', e => {
+ const t = e.changedTouches[0];
+ const dx = t.clientX - sx;
+ if (moved && Math.abs(dx) > 40) { go(idx + (dx < 0 ? 1 : -1)); swipedAt = Date.now(); }
+ clearInterval(timer); start();
+ });
+
+ $$('.carousel-slide', wrap).forEach(s => s.addEventListener('click', () => {
+ if (Date.now() - swipedAt < 400) return; // 刚滑动过，不当作点击
+ // 生日照片不在「班级风采」里，点开直接大图预览；其余跳详情
+ if (s.dataset.bday === '1') {
+ openModal(modalHtml({
+ title: esc(s.dataset.title || '生日照片'),
+ body: `<div class="text-center"><img class="detail-media" src="${esc(s.dataset.url)}" alt=""></div>`,
+ foot: `<button class="btn" data-close>关闭</button>`
+ }));
+ return;
+ }
+ location.href = 'gallery.html?id=' + s.dataset.id;
+ }));
+}
+
+/* ------------------------- 生日相关 ------------------------- */
+/** 把当天寿星上传的照片整理成轮播能用的格式（置于轮播最前） */
+function birthdayPhotos() {
+ const out = [];
+ if (!BDAY_DATA || !BDAY_DATA.enabled) return out;
+ for (const it of (BDAY_DATA.items || [])) {
+ for (const p of (it.photos || [])) {
+ out.push({
+ id: 'b' + p.id, bday: true, type: 'image',
+ url: p.url, title: `${it.name} 的生日照片`, category: '生日', created_at: ''
+ });
+ }
+ }
+ return out;
+}
+
+/** 当天寿星的专属贺卡：展示祝福语 + 上传/管理生日照片 */
+function renderBirthdayHero() {
+ const box = document.getElementById('bdayHero');
+ if (!box || !BDAY_DATA || !BDAY_DATA.enabled || !BDAY_DATA.me || !BDAY_DATA.me.is_birthday) return;
+ const me = BDAY_DATA.me;
+
+ const paint = () => {
+ const photos = me.photos || [];
+ box.innerHTML = `
+ <div class="bday-hero-inner">
+ <div class="bday-stamp">生日</div>
+ <div class="grow">
+ <div class="bday-title">生日快乐，${esc(ME ? ME.name : '')}！</div>
+ <div class="bday-msg" id="bdayMsg">${esc(me.message || '')}</div>
+ <div class="bday-actions">
+ <button class="btn btn-primary btn-sm" id="bdayUpload">＋ 上传生日照片</button>
+ <button class="btn btn-sm" id="bdayEdit">改祝福语</button>
+ </div>
+ <div class="bday-tip">照片会出现在下面「班级风采」轮播的最前面，<b>明天自动清除</b>；
+ 今天最多 ${me.max_photos} 张。不想被祝福？到个人主页把生日设为隐藏即可。</div>
+ </div>
+ </div>
+ ${photos.length ? `<div class="bday-thumbs">${photos.map(p => `
+ <div class="bday-thumb">
+ <img src="${esc(p.url)}" alt="生日照片">
+ <button data-del="${p.id}" title="删除">×</button>
+ </div>`).join('')}</div>` : ''}`;
+ box.style.display = '';
+
+ // 上传（走通用上传接口，落到 uploads/birthday/）
+ const picker = document.createElement('input');
+ picker.type = 'file'; picker.accept = 'image/*'; picker.style.display = 'none';
+ box.appendChild(picker);
+ $('#bdayUpload').onclick = () => picker.click();
+ picker.addEventListener('change', async () => {
+ const file = picker.files[0]; if (!file) return;
+ picker.value = '';
+ toast('上传中…');
+ try {
+ const up = await API.upload(file, 'birthday');
+ await API.post('/birthday/photos', { url: up.url });
+ toast('已加入首页轮播', 'ok');
+ await refreshBirthday();
+ renderBirthdayHero();
+ await reloadCarousel();
+ } catch (err) { toast(err.message, 'err'); }
+ });
+
+ // 删除自己的生日照片
+ $$('[data-del]', box).forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除这张生日照片？', { danger: true, okText: '删除' })) return;
+ try {
+ await API.del('/birthday/photos/' + b.dataset.del);
+ toast('已删除', 'ok');
+ await refreshBirthday();
+ renderBirthdayHero();
+ await reloadCarousel();
+ } catch (err) { toast(err.message, 'err'); }
+ });
+
+ // 改祝福语
+ $('#bdayEdit').onclick = () => {
+ const m = openModal(modalHtml({
+ title: '自定义生日祝福语',
+ body: `<div class="form-row"><label class="field">首页通知栏会滚动这句话</label>
+ <textarea class="textarea" id="wmsg" maxlength="200">${esc(me.message || '')}</textarea>
+ <div class="hint">最多 200 字。留空保存不了，想恢复默认就删掉后重新登录一次即可。</div></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="wsave">保存</button>`
+ }));
+ $('#wsave', m.el).onclick = async () => {
+ const msg = $('#wmsg', m.el).value.trim();
+ if (!msg) return toast('祝福语不能为空', 'err');
+ try {
+ const r = await API.put('/birthday/wish', { message: msg });
+ me.message = r.message;
+ m.close(); toast('已更新', 'ok');
+ renderBirthdayHero();
+ await reloadCarousel();
+ } catch (err) { toast(err.message, 'err'); }
+ };
+ };
+ };
+ paint();
+}
+
+/** 重新拉取生日数据 */
+async function refreshBirthday() {
+ try { BDAY_DATA = await API.get('/birthday/today'); } catch (e) { /* ignore */ }
+}
+
+/** 生日照片变了之后，重建轮播（保持原有精选逻辑） */
+async function reloadCarousel() {
+ try {
+ /* 首页只要 24 条：原来拉全量 148 条要 50KB JSON（2026-11-19） */
+ const g = await API.get('/gallery?limit=24');
+ const all = g.items || [];
+ const byCat = {};
+ for (const it of all) (byCat[it.category || '班级活动'] ||= []).push(it);
+ const picked = [...(byCat['班级合影'] || []).slice(0, 4)];
+ for (const [cat, list] of Object.entries(byCat)) {
+ if (cat === '班级合影') continue;
+ picked.push(...list.filter(x => x.type !== 'video').slice(0, 2));
+ }
+ const feed = [...birthdayPhotos(), ...picked].slice(0, 18);
+ renderCarousel(feed);
+ renderShowcase(feed);
+ } catch (e) { /* ignore */ }
+}
+</script>
+</body>
+</html>

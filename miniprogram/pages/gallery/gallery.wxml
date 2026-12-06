@@ -1,0 +1,53 @@
+<view class="page page-tab">
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+  <view wx:elif="{{err}}" class="card card-pad">
+    <view class="bold danger">加载失败</view>
+    <view class="muted small mt-8">{{err}}</view>
+    <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+  </view>
+
+  <view wx:elif="{{!all.length}}" class="empty">
+    <view class="ico">📷</view>
+    相册还是空的
+  </view>
+
+  <block wx:else>
+
+    <!-- 分类 -->
+    <scroll-view scroll-x class="cats" show-scrollbar="{{false}}">
+      <view class="cats-inner">
+        <view
+          wx:for="{{cats}}"
+          wx:key="name"
+          class="chip {{cat===item.name?'on':''}}"
+          data-name="{{item.name}}"
+          bindtap="pickCat"
+        >{{item.name}} <text class="faint">{{item.count}}</text></view>
+      </view>
+    </scroll-view>
+
+    <view class="row-between mt-16 mb-16">
+      <view class="faint tiny">共 {{items.length}} 项</view>
+      <view wx:if="{{imgUrls.length}}" class="faint tiny" bindtap="previewAll">连续查看全部图片 ›</view>
+    </view>
+
+    <!-- 网格 -->
+    <view class="gal">
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="gal-cell"
+        data-i="{{index}}"
+        bindtap="tap"
+      >
+        <image class="gal-img" src="{{item.thumb}}" mode="aspectFill" lazy-load />
+        <view wx:if="{{item.type==='video'}}" class="gal-play">▶</view>
+        <view class="gal-t ellipsis">{{item.title}}</view>
+      </view>
+    </view>
+
+  </block>
+
+</view>

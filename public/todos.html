@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>代办 · 报名</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .todo-row { display: flex; gap: 13px; padding: 15px 18px; border-bottom: 1px solid var(--border); align-items: flex-start; }
+ .todo-row:last-child { border-bottom: none; }
+ .todo-row.done .todo-title { text-decoration: line-through; color: var(--muted); }
+ .todo-check {
+ width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--border-strong);
+ cursor: pointer; flex: none; margin-top: 2px; display: grid; place-items: center;
+ background: var(--card); color: #fff; font-size: 13px;
+ transition: background-color .15s ease, border-color .15s ease;
+ }
+ .todo-check:hover { border-color: var(--primary); }
+ .todo-check.on { background: var(--success); border-color: var(--success); }
+ .todo-title { font-weight: 600; }
+ .todo-actions { display: flex; gap: 8px; align-items: center; flex: none; }
+ .todo-meta { font-size: .82rem; color: var(--muted); margin-top: 3px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+ .member-grid {
+ display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px;
+ max-height: 260px; overflow-y: auto; border: 1px solid var(--border);
+ border-radius: 3px; padding: 10px; background: var(--surface-2);
+ }
+ .member-chip {
+ display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 3px;
+ border: 1px solid var(--border); cursor: pointer; font-size: .87rem;
+ user-select: none; background: var(--card);
+ transition: border-color .15s ease, background-color .15s ease;
+ }
+ .member-chip:hover { border-color: var(--primary); }
+ .member-chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-ink); font-weight: 600; }
+ .member-chip input { accent-color: var(--primary); }
+ .todo-row.ignored { opacity: .62; }
+ .todo-row.ignored .todo-title { text-decoration: line-through; }
+
+ /* 活动链接 / 二维码 */
+ .todo-attach { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 9px; }
+ .attach-link {
+ display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 12px;
+ border-radius: 3px; background: var(--primary-soft); color: var(--primary-ink);
+ font-size: .84rem; font-weight: 600; text-decoration: none; border: 1px solid var(--primary);
+ }
+ .attach-link:hover { filter: brightness(.96); }
+ .attach-qr {
+ width: 54px; height: 54px; border-radius: 3px; border: 1px solid var(--border);
+ object-fit: contain; background: #fff; cursor: zoom-in;
+ }
+ .attach-qr.big { width: 190px; height: 190px; cursor: default; }
+ .attach-cleared { font-size: .8rem; color: var(--muted); }
+ .qr-drop {
+ display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+ border: 1px dashed var(--border-strong); border-radius: 3px; padding: 12px;
+ }
+ .qr-drop img { width: 84px; height: 84px; object-fit: contain; border-radius: 3px; border: 1px solid var(--border); background: #fff; }
+ .qr-drop .qr-ph { color: var(--muted); font-size: .85rem; }
+ .check-row { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+ .check-row input { accent-color: var(--primary); width: 17px; height: 17px; }
+
+ /* 手机：代办条目改为两行——标题一行、操作按钮一行，避免标题被按钮挤成窄条 */
+ @media (max-width: 560px) {
+ .todo-row { flex-wrap: wrap; padding: 14px 15px; }
+ .todo-actions { flex: 1 1 100%; margin: 10px 0 0; padding-left: 35px; }
+ .todo-actions .btn { flex: 1; }
+ .member-grid { grid-template-columns: repeat(2, 1fr); }
+ .qr-drop input[type=file] { max-width: 100%; }
+ }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>代办 · 报名</h1></div>
+ </div>
+ <div class="tabs">
+ <button class="tab on" data-tab="todo">代办</button>
+ <button class="tab" data-tab="signup">报名</button>
+ </div>
+ <div id="view"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let TAB = param('tab') || 'todo';
+let USERS = [];
+
+(async function () {
+ await initLayout('todos', { requireAuth: true });
+ if (isAdmin()) { try { USERS = (await API.get('/admin/users')).items || []; } catch (e) {} }
+ $$('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+ switchTab(TAB);
+})();
+
+function switchTab(t) {
+ TAB = t;
+ $$('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+ history.replaceState(null, '', 'todos.html?tab=' + t);
+ if (t === 'todo') renderTodos(); else renderSignups();
+}
+
+/* ============================ 代办 ============================ */
+async function renderTodos() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const r = await API.get('/todos');
+ const items = r.items || [];
+ const head = `<div class="page-head" style="margin-bottom:12px">
+ <div class="muted small">共 ${items.length} 条${isAdmin() ? '（管理员视图：显示全部代办）' : ''}</div>
+ <div class="btn-group">${isAdmin() ? '<button class="btn btn-primary" id="newTodo">＋ 新建代办</button><button class="btn" id="importTodo">批量导入</button>' : ''}</div>
+ </div>`;
+ const body = items.length ? items.map(t => {
+ const overdue = t.due_time && isOverdue(t.due_time) && !t.completed;
+ const ignored = !!t.ignored;
+ const attach = (t.link_url || t.qr_url)
+ ? `<div class="todo-attach">
+ ${t.link_url ? `<a class="attach-link" href="${esc(t.link_url)}" target="_blank" rel="noopener noreferrer">${esc(t.link_title || '打开活动链接')}</a>` : ''}
+ ${t.qr_url ? `<img class="attach-qr" src="${esc(t.qr_url)}" alt="活动二维码" data-qr="${esc(t.qr_url)}" title="点开看大图">` : ''}
+ </div>`
+ : (t.attachments_cleared_at
+ ? `<div class="attach-cleared">活动已结束，链接和二维码已自动清除（${fmtFull(t.attachments_cleared_at)}）</div>`
+ : '');
+ const ignoreBtn = t.allow_ignore
+ ? `<button class="btn btn-sm" data-ignore="${t.id}" data-on="${ignored ? 0 : 1}">${ignored ? '取消忽略' : '忽略'}</button>`
+ : '';
+ return `<div class="todo-row ${t.completed ? 'done' : ''} ${ignored ? 'ignored' : ''}" data-id="${t.id}">
+ <div class="todo-check ${t.completed ? 'on' : ''}" data-toggle="${t.id}">${t.completed ? '✓' : ''}</div>
+ <div class="todo-main" style="flex:1;min-width:0">
+ <div class="todo-title">${esc(t.title)} ${ignored ? '<span class="badge">已忽略 · 不再提醒</span>' : ''}</div>
+ <div class="todo-meta">
+ <span class="badge">${esc(t.category || '班级事务')}</span>
+ ${t.due_time ? `<span class="${overdue ? 'badge badge-accent' : ''}">${fmtFull(t.due_time)}${overdue ? ' 已逾期' : ''}</span>` : ''}
+ ${t.scope === 'selected' ? `<span class="badge badge-primary">定向 ${t.target_count} 人</span>` : '<span class="badge badge-primary">全员</span>'}
+ ${t.allow_ignore ? '<span class="badge">可忽略</span>' : ''}
+ ${isAdmin() ? `<span>完成 ${t.done_count || 0}/${t.target_count || 0} · 忽略 ${t.ignored_count || 0}</span>` : ''}
+ <span>发布：${esc(t.creator_name || '班委')} · ${fmtTime(t.created_at)}</span>
+ </div>
+ ${attach}
+ </div>
+ ${isAdmin() ? `<div class="comment-actions todo-actions" style="opacity:1">
+ <button class="btn btn-sm" data-view="${t.id}">详情</button>
+ <button class="btn btn-sm" data-edit="${t.id}">编辑</button>
+ ${ignoreBtn}
+ <button class="btn btn-sm btn-danger" data-del="${t.id}">删除</button></div>` : `<div class="todo-actions"><button class="btn btn-sm" data-view="${t.id}">详情</button>${ignoreBtn}</div>`}
+ </div>`;
+ }).join('') : emptyState('暂无代办事项');
+ $('#view').innerHTML = head + `<div class="card">${body}</div>`;
+
+ if ($('#newTodo')) $('#newTodo').onclick = () => editTodo(null);
+ if ($('#importTodo')) $('#importTodo').onclick = () => importTodos();
+ $$('[data-toggle]').forEach(c => c.onclick = async () => {
+ try { await API.post('/todos/' + c.dataset.toggle + '/toggle'); renderTodos(); refreshReminders(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ $$('[data-ignore]').forEach(b => b.onclick = async () => {
+ const on = b.dataset.on === '1';
+ try {
+ await API.post('/todos/' + b.dataset.ignore + '/ignore', { ignored: on });
+ toast(on ? '已忽略，这条不会再提醒你' : '已取消忽略，倒计时提醒恢复', 'ok');
+ renderTodos(); refreshReminders();
+ } catch (e) { toast(e.message, 'err'); }
+ });
+ $$('[data-qr]').forEach(img => img.onclick = () => showQr(img.dataset.qr));
+ $$('[data-view]').forEach(b => b.onclick = () => viewTodo(b.dataset.view));
+ $$('[data-edit]').forEach(b => b.onclick = () => editTodo(items.find(x => String(x.id) === String(b.dataset.edit))));
+ $$('[data-del]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除该代办？', { danger: true, okText: '删除' })) return;
+ await API.del('/todos/' + b.dataset.del); toast('已删除', 'ok'); renderTodos(); refreshReminders();
+ });
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+async function viewTodo(id) {
+ let r;
+ try { r = await API.get('/todos/' + id); } catch (e) { return toast(e.message, 'err'); }
+ const t = r.item;
+ let extra = '';
+ if (isAdmin() && r.targets && r.targets.length) {
+ extra = `<div class="divider"></div><div class="bold mb-10">接收人（${r.targets.length}）</div>
+ <div class="flex wrap gap-6">${r.targets.map(x => `<span class="badge ${x.completed ? 'badge-success' : ''}">${esc(x.name)}${x.completed ? ' ✓' : ''}${x.ignored ? ' · 已忽略' : ''}</span>`).join('')}</div>`;
+ } else if (r.mine) {
+ extra = `<div class="divider"></div><div class="muted small">你${r.mine.completed ? '已完成' : '尚未完成'}该代办${r.ignored ? '，已忽略（不再倒计时提醒）' : ''}</div>`;
+ }
+ const attach = (t.link_url || t.qr_url)
+ ? `<div class="divider"></div><div class="bold mb-10">活动入口</div>
+ <div class="todo-attach">
+ ${t.link_url ? `<a class="attach-link" href="${esc(t.link_url)}" target="_blank" rel="noopener noreferrer">${esc(t.link_title || '打开活动链接')}</a>` : ''}
+ ${t.qr_url ? `<img class="attach-qr big" src="${esc(t.qr_url)}" alt="活动二维码">` : ''}
+ </div><div class="hint mt-10">截止时间一过，链接和二维码会自动清除。</div>`
+ : (t.attachments_cleared_at
+ ? `<div class="divider"></div><div class="attach-cleared">活动已结束，链接和二维码已自动清除（${fmtFull(t.attachments_cleared_at)}）</div>`
+ : '');
+ const m = openModal(modalHtml({
+ title: esc(t.title),
+ body: `<div class="flex wrap gap-6 mb-10">
+ <span class="badge">${esc(t.category || '班级事务')}</span>
+ ${t.due_time ? `<span class="badge badge-primary">${fmtFull(t.due_time)}</span>` : ''}
+ <span class="badge">${t.scope === 'selected' ? '定向' : '全员'}</span>
+ ${r.ignored ? '<span class="badge badge-accent">已忽略</span>' : ''}
+ </div>
+ <div class="pre-wrap">${esc(t.content || '（无详细内容）')}</div>${attach}${extra}`,
+ foot: `${t.allow_ignore ? `<button class="btn" id="__ignore">${r.ignored ? '取消忽略' : '忽略这条'}</button>` : ''}
+ <button class="btn" data-close>关闭</button>`
+ }));
+ if ($('#__ignore', m.el)) $('#__ignore', m.el).onclick = async () => {
+ try {
+ await API.post('/todos/' + id + '/ignore', { ignored: !r.ignored });
+ toast(r.ignored ? '已取消忽略，倒计时提醒恢复' : '已忽略，这条不会再提醒你', 'ok');
+ m.close(); renderTodos(); refreshReminders();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function showQr(url) {
+ const m = openModal(modalHtml({
+ title: '活动二维码',
+ body: `<div style="text-align:center"><img class="attach-qr big" src="${esc(url)}" alt="活动二维码">
+ <div class="hint mt-10">手机长按图片即可识别；活动结束后会自动清除。</div></div>`,
+ foot: `<button class="btn" data-close>关闭</button>`
+ }));
+ return m;
+}
+
+function editTodo(t) {
+ const isNew = !t;
+ let qrUrl = t ? (t.qr_url || '') : '';
+ const m = openModal(modalHtml({
+ title: isNew ? '新建代办' : '编辑代办', size: 'modal-lg',
+ body: `
+ <div class="form-row"><label class="field">标题 <span class="req">*</span></label>
+ <input class="input" id="t_title" value="${t ? esc(t.title) : ''}"></div>
+ <div class="form-row flex gap-10 wrap">
+ <div style="flex:1;min-width:150px"><label class="field">截止时间</label>
+ <input class="input" type="datetime-local" id="t_due" value="${t && t.due_time ? String(t.due_time).replace(' ', 'T').slice(0, 16) : ''}"></div>
+ <div style="flex:1;min-width:150px"><label class="field">分类</label>
+ <input class="input" id="t_cat" value="${t ? esc(t.category || '') : '班级事务'}" placeholder="如：学业 / 活动 / 缴费"></div>
+ </div>
+ <div class="form-row"><label class="field">详细内容</label>
+ <textarea class="textarea" id="t_content">${t ? esc(t.content || '') : ''}</textarea></div>
+ <div class="divider"></div>
+ <div class="bold mb-10"> 活动入口（可留空）</div>
+ <div class="form-row"><label class="field">活动链接</label>
+ <input class="input" id="t_link" type="url" value="${t ? esc(t.link_url || '') : ''}"
+ placeholder="https://… 报名表 / 群聊 / 活动页"></div>
+ <div class="form-row"><label class="field">链接按钮上的文字</label>
+ <input class="input" id="t_linktitle" value="${t ? esc(t.link_title || '') : ''}"
+ placeholder="如：点我报名（留空显示「打开活动链接」）"></div>
+ <div class="form-row"><label class="field">活动二维码</label>
+ <div class="qr-drop">
+ <img id="t_qrimg" src="${esc(qrUrl)}" alt="二维码预览" style="${qrUrl ? '' : 'display:none'}">
+ <span class="qr-ph" id="t_qrph" style="${qrUrl ? 'display:none' : ''}">还没上传二维码</span>
+ <input class="input input-sm" type="file" id="t_qrfile" accept="image/*" style="max-width:210px">
+ <button class="btn btn-sm" id="t_qrclear" style="${qrUrl ? '' : 'display:none'}">移除</button>
+ </div>
+ <div class="hint">支持 jpg / png / gif / webp 等图片；选好就立即上传并预览，点「发布 / 保存」才真正挂到这条代办上。</div>
+ </div>
+ <label class="check-row"><input type="checkbox" id="t_allowignore" ${t && t.allow_ignore ? 'checked' : ''}>
+ 允许同学忽略这条代办</label>
+ <div class="hint mb-10">勾上以后，同学可以自己点「忽略」，忽略后倒计时提醒里就不再出现这条，班委仍能看到忽略人数。<br>
+ 截止时间一到，活动链接和二维码会自动清除（代办记录本身保留）；没填截止时间的不会自动清除。</div>
+ ${isNew ? `
+ <div class="divider"></div>
+ <div class="form-row"><label class="field">指派对象</label>
+ <div class="flex gap-10">
+ <label class="flex items-center gap-6"><input type="radio" name="scope" value="all" checked> 全员</label>
+ <label class="flex items-center gap-6"><input type="radio" name="scope" value="selected"> 指定同学</label>
+ </div></div>
+ <div id="pickerBox" class="hidden">
+ <div class="form-inline mb-10">
+ <div class="form-row"><input class="input input-sm" id="pk_search" placeholder="搜索姓名 / 学号"></div>
+ <select class="select input-sm" id="pk_gender" style="width:auto"><option value="">全部性别</option><option>男</option><option>女</option></select>
+ <select class="select input-sm" id="pk_pol" style="width:auto"><option value="">全部政治面貌</option><option>共青团员</option><option>中共党员</option><option>群众</option></select>
+ <button class="btn btn-sm" id="pk_all">全选</button>
+ <button class="btn btn-sm" id="pk_inv">反选</button>
+ <button class="btn btn-sm" id="pk_none">清空</button>
+ </div>
+ <div class="member-grid" id="pk_grid"></div>
+ <div class="hint">已选 <b id="pk_count">0</b> 人</div>
+ </div>` : ''}`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">${isNew ? '发布' : '保存'}</button>`
+ }));
+
+ const drawQr = () => {
+ $('#t_qrimg', m.el).src = qrUrl;
+ $('#t_qrimg', m.el).style.display = qrUrl ? '' : 'none';
+ $('#t_qrph', m.el).style.display = qrUrl ? 'none' : '';
+ $('#t_qrclear', m.el).style.display = qrUrl ? '' : 'none';
+ };
+ $('#t_qrfile', m.el).onchange = async (e) => {
+ const file = e.target.files && e.target.files[0];
+ if (!file) return;
+ if (!/^image\//.test(file.type)) { toast('二维码请选图片文件', 'err'); e.target.value = ''; return; }
+ const btn = $('#save', m.el);
+ btn.disabled = true; toast('二维码上传中…');
+ try {
+ const r = await API.upload(file, 'todo_qr');
+ qrUrl = r.url; drawQr(); toast('二维码已上传，记得点保存', 'ok');
+ } catch (err) { toast(err.message, 'err'); }
+ finally { btn.disabled = false; e.target.value = ''; }
+ };
+ $('#t_qrclear', m.el).onclick = () => { qrUrl = ''; drawQr(); };
+ $('#t_qrimg', m.el).onclick = () => { if (qrUrl) showQr(qrUrl); };
+
+ if (isNew) {
+ const grid = $('#pk_grid', m.el);
+ const renderGrid = () => {
+ const q = $('#pk_search', m.el).value.trim().toLowerCase();
+ const g = $('#pk_gender', m.el).value, p = $('#pk_pol', m.el).value;
+ const list = USERS.filter(u =>
+ (!q || u.name.toLowerCase().includes(q) || u.student_id.toLowerCase().includes(q)) &&
+ (!g || u.gender === g) && (!p || u.political === p));
+ grid.innerHTML = list.map(u => `<label class="member-chip ${picked.has(u.id) ? 'on' : ''}" data-uid="${u.id}">
+ <input type="checkbox" ${picked.has(u.id) ? 'checked' : ''}> ${esc(u.name)}<span class="muted" style="font-size:.75rem">${esc(u.student_id.slice(-3))}</span></label>`).join('')
+ || '<div class="muted small" style="padding:8px">没有符合条件的同学</div>';
+ $$('.member-chip', grid).forEach(c => c.onclick = e => {
+ e.preventDefault(); const id = +c.dataset.uid;
+ picked.has(id) ? picked.delete(id) : picked.add(id);
+ c.classList.toggle('on'); c.querySelector('input').checked = picked.has(id);
+ $('#pk_count', m.el).textContent = picked.size;
+ });
+ };
+ const picked = new Set();
+ $$('input[name=scope]', m.el).forEach(r => r.onchange = () => {
+ $('#pickerBox', m.el).classList.toggle('hidden', r.value !== 'selected');
+ if (r.value === 'selected') renderGrid();
+ });
+ ['pk_search', 'pk_gender', 'pk_pol'].forEach(id => $('#' + id, m.el).addEventListener('input', renderGrid));
+ $('#pk_all', m.el).onclick = () => { $$('.member-chip', grid).forEach(c => { if (!c.classList.contains('on')) c.click(); }); };
+ $('#pk_none', m.el).onclick = () => { $$('.member-chip.on', grid).forEach(c => c.click()); };
+ $('#pk_inv', m.el).onclick = () => { $$('.member-chip', grid).forEach(c => c.click()); };
+ m.el._getPicked = () => picked;
+ }
+
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ title: $('#t_title', m.el).value.trim(),
+ content: $('#t_content', m.el).value,
+ due_time: $('#t_due', m.el).value ? $('#t_due', m.el).value.replace('T', ' ') : '',
+ category: $('#t_cat', m.el).value.trim(),
+ link_url: $('#t_link', m.el).value.trim(),
+ link_title: $('#t_linktitle', m.el).value.trim(),
+ qr_url: qrUrl,
+ allow_ignore: $('#t_allowignore', m.el).checked ? 1 : 0
+ };
+ if (!body.title) return toast('标题不能为空', 'err');
+ if (body.link_url && !/^https?:\/\//i.test(body.link_url))
+ return toast('活动链接要以 http:// 或 https:// 开头', 'err');
+ if (isNew) {
+ const scope = $('input[name=scope]:checked', m.el).value;
+ body.scope = scope;
+ if (scope === 'selected') {
+ const picked = m.el._getPicked();
+ if (!picked.size) return toast('请至少选择一位同学', 'err');
+ body.target_user_ids = [...picked];
+ }
+ }
+ try {
+ if (isNew) await API.post('/todos', body); else await API.put('/todos/' + t.id, body);
+ toast('已保存', 'ok'); m.close(); renderTodos(); refreshReminders();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* 批量导入代办：每行「标题 | 截止时间 | 分类 | 内容」 */
+function importTodos() {
+ const m = openModal(modalHtml({
+ title: '批量导入代办', size: 'modal-lg',
+ body: `
+ <div class="hint mb-10">每行一条，用 <code class="inline">|</code> 分隔：<br>
+ <code class="inline">标题 | 截止时间(可空) | 分类(可空) | 详细内容(可空)</code></div>
+ <textarea class="textarea" id="imp_t" style="min-height:220px;font-family:Consolas,monospace"
+ placeholder="提交英语四级报名表 | 2026-10-15 18:00 | 学业 | 交给学习委员&#10;缴纳班费 50 元 | 2026-10-01 | 缴费&#10;填写综合素质评价 | | 班级事务 | 登录系统填写"></textarea>
+ <div class="divider"></div>
+ <div class="form-row"><label class="field">指派对象</label>
+ <select class="select" id="imp_scope"><option value="all">全员</option><option value="selected">指定同学</option></select></div>
+ <div id="imp_picker" class="hidden">
+ <div class="form-inline mb-10">
+ <select class="select input-sm" id="ip_gender" style="width:auto"><option value="">全部性别</option><option>男</option><option>女</option></select>
+ <select class="select input-sm" id="ip_pol" style="width:auto"><option value="">全部政治面貌</option><option>共青团员</option><option>中共党员</option><option>群众</option></select>
+ <button class="btn btn-sm" id="ip_all">全选</button>
+ <button class="btn btn-sm" id="ip_none">清空</button>
+ </div>
+ <div class="member-grid" id="ip_grid"></div>
+ <div class="hint">已选 <b id="ip_count">0</b> 人</div>
+ </div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">导入</button>`
+ }));
+ const picked = new Set();
+ const grid = $('#ip_grid', m.el);
+ const renderGrid = () => {
+ const g = $('#ip_gender', m.el).value, p = $('#ip_pol', m.el).value;
+ const list = USERS.filter(u => (!g || u.gender === g) && (!p || u.political === p));
+ grid.innerHTML = list.map(u => `<label class="member-chip ${picked.has(u.id) ? 'on' : ''}" data-uid="${u.id}">
+ <input type="checkbox" ${picked.has(u.id) ? 'checked' : ''}> ${esc(u.name)}</label>`).join('') || '<div class="muted small" style="padding:8px">无匹配</div>';
+ $$('.member-chip', grid).forEach(c => c.onclick = e => {
+ e.preventDefault(); const id = +c.dataset.uid;
+ picked.has(id) ? picked.delete(id) : picked.add(id);
+ c.classList.toggle('on'); c.querySelector('input').checked = picked.has(id);
+ $('#ip_count', m.el).textContent = picked.size;
+ });
+ };
+ $('#imp_scope', m.el).onchange = () => { $('#imp_picker', m.el).classList.toggle('hidden', $('#imp_scope', m.el).value !== 'selected'); if ($('#imp_scope', m.el).value === 'selected') renderGrid(); };
+ ['ip_gender', 'ip_pol'].forEach(id => $('#' + id, m.el).addEventListener('change', renderGrid));
+ $('#ip_all', m.el).onclick = () => { $$('.member-chip', grid).forEach(c => { if (!c.classList.contains('on')) c.click(); }); };
+ $('#ip_none', m.el).onclick = () => { $$('.member-chip.on', grid).forEach(c => c.click()); };
+
+ $('#save', m.el).onclick = async () => {
+ const lines = $('#imp_t', m.el).value.split('\n').map(l => l.trim()).filter(Boolean);
+ const items = lines.map(l => {
+ const p = l.split('|').map(s => s.trim());
+ return { title: p[0] || '', due_time: p[1] || '', category: p[2] || '班级事务', content: p[3] || '' };
+ }).filter(x => x.title);
+ if (!items.length) return toast('未解析到有效数据', 'err');
+ const scope = $('#imp_scope', m.el).value;
+ const body = { items: items.map(it => scope === 'selected' ? { ...it, scope, target_user_ids: [...picked] } : it) };
+ if (scope === 'selected' && !picked.size) return toast('请选择接收同学', 'err');
+ try {
+ const r = await API.post('/todos/import', body);
+ toast(`导入成功：${r.added} 条`, 'ok'); m.close(); renderTodos();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* ============================ 报名 ============================ */
+async function renderSignups() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const r = await API.get('/todos/signups/list');
+ const items = r.items || [];
+ const head = `<div class="page-head" style="margin-bottom:12px">
+ <div class="muted small">共 ${items.length} 个报名</div>
+ ${isAdmin() ? '<button class="btn btn-primary" id="newSignup">＋ 新建报名</button>' : ''}</div>`;
+ const body = items.length ? items.map(s => {
+ const closed = s.deadline && isOverdue(s.deadline);
+ const attach = (s.link_url || s.qr_url)
+ ? `<div class="todo-attach">
+ ${s.link_url ? `<a class="attach-link" href="${esc(s.link_url)}" target="_blank" rel="noopener noreferrer">${esc(s.link_title || '打开活动链接')}</a>` : ''}
+ ${s.qr_url ? `<img class="attach-qr" src="${esc(s.qr_url)}" alt="报名二维码" data-qr="${esc(s.qr_url)}" title="点开看大图">` : ''}
+ </div>`
+ : (s.attachments_cleared_at
+ ? `<div class="attach-cleared">报名已截止，链接和二维码已自动清除（${fmtFull(s.attachments_cleared_at)}）</div>` : '');
+ return `<div class="card card-pad mb-16">
+ <div class="flex justify-between wrap gap-10">
+ <div style="flex:1;min-width:0">
+ <h3 class="mb-0">${esc(s.title)}</h3>
+ <div class="muted small mt-10">${esc(s.description || '')}</div>
+ <div class="flex wrap gap-6 mt-10">
+ <span class="badge badge-primary">已报名 ${s.count} 人${s.max_people ? ' / ' + s.max_people : ''}</span>
+ ${s.deadline ? `<span class="badge ${closed ? 'badge-accent' : ''}">截止 ${fmtFull(s.deadline)}${closed ? '（已截止）' : ''}</span>` : ''}
+ <span class="muted small">发起：${esc(s.creator_name || '班委')}</span>
+ </div>
+ ${attach}
+ </div>
+ <div class="btn-group">
+ ${s.joined
+ ? `<button class="btn btn-success" data-leave="${s.id}">已报名（点击取消）</button>`
+ : `<button class="btn btn-primary" data-join="${s.id}" ${closed ? 'disabled' : ''}>我要报名</button>`}
+ <button class="btn" data-detail="${s.id}">查看名单</button>
+ ${isAdmin() ? `<button class="btn btn-sm" data-edit="${s.id}">编辑</button>
+ <button class="btn btn-sm btn-danger" data-del="${s.id}">删除</button>` : ''}
+ </div>
+ </div></div>`;
+ }).join('') : emptyState('暂无报名活动');
+ $('#view').innerHTML = head + body;
+
+ if ($('#newSignup')) $('#newSignup').onclick = () => editSignup();
+ $$('[data-join]').forEach(b => b.onclick = () => joinSignup(b.dataset.join));
+ $$('[data-leave]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('确定取消报名？')) return;
+ await API.post('/todos/signups/' + b.dataset.leave + '/leave'); toast('已取消', 'ok'); renderSignups();
+ });
+ $$('[data-detail]').forEach(b => b.onclick = () => viewSignup(b.dataset.detail));
+ $$('[data-edit]').forEach(b => b.onclick = () => editSignup(items.find(x => String(x.id) === String(b.dataset.edit))));
+ $$('[data-qr]').forEach(img => img.onclick = () => showQr(img.dataset.qr));
+ $$('[data-del]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除该报名？', { danger: true, okText: '删除' })) return;
+ await API.del('/todos/signups/' + b.dataset.del); toast('已删除', 'ok'); renderSignups();
+ });
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+async function joinSignup(id) {
+ try { await API.post('/todos/signups/' + id + '/join'); toast('报名成功', 'ok'); renderSignups(); }
+ catch (e) { toast(e.message, 'err'); }
+}
+
+async function viewSignup(id) {
+ const r = await API.get('/todos/signups/' + id);
+ const rows = r.entries.length
+ ? `<table class="tbl"><thead><tr><th>#</th><th>姓名</th><th>学号</th><th>备注</th><th>时间</th></tr></thead><tbody>
+ ${r.entries.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(e.name)}</td><td>${esc(e.student_id)}</td><td>${esc(e.note || '')}</td><td>${fmtFull(e.created_at)}</td></tr>`).join('')}
+ </tbody></table>`
+ : emptyState('还没有人报名');
+ openModal(modalHtml({
+ title: esc(r.item.title) + ' · 报名名单', size: 'modal-lg',
+ body: rows,
+ foot: `${isAdmin() ? `<a class="btn btn-primary" href="/api/todos/signups/${id}/export">导出 CSV</a>` : ''}
+ <button class="btn" data-close>关闭</button>`
+ }));
+}
+
+/**
+ * 新建 / 编辑报名。
+ * 和「新建代办」用同一个 modal-lg 宽度、同一套活动链接 + 二维码组件，
+ * 两边看起来、用起来都一样（用户反馈过两个界面宽度不一致）。
+ */
+function editSignup(s) {
+ const isNew = !s;
+ let qrUrl = s ? (s.qr_url || '') : '';
+ const m = openModal(modalHtml({
+ title: isNew ? '新建报名' : '编辑报名', size: 'modal-lg',
+ body: `
+ <div class="form-row"><label class="field">标题 <span class="req">*</span></label>
+ <input class="input" id="g_title" value="${s ? esc(s.title) : ''}" placeholder="如：秋游报名 / 篮球赛报名"></div>
+ <div class="form-row"><label class="field">说明</label>
+ <textarea class="textarea" id="g_desc">${s ? esc(s.description || '') : ''}</textarea></div>
+ <div class="form-row flex gap-10 wrap">
+ <div style="flex:1;min-width:150px"><label class="field">截止时间</label>
+ <input class="input" type="datetime-local" id="g_due" value="${s && s.deadline ? String(s.deadline).replace(' ', 'T').slice(0, 16) : ''}"></div>
+ <div style="flex:1;min-width:150px"><label class="field">人数上限（0=不限）</label>
+ <input class="input" type="number" id="g_max" value="${s ? (s.max_people || 0) : 0}"></div>
+ </div>
+ <div class="divider"></div>
+ <div class="bold mb-10"> 报名入口（和代办一样，可留空）</div>
+ <div class="form-row"><label class="field">活动链接</label>
+ <input class="input" id="g_link" type="url" value="${s ? esc(s.link_url || '') : ''}"
+ placeholder="https://… 报名表 / 群聊 / 活动页"></div>
+ <div class="form-row"><label class="field">链接按钮上的文字</label>
+ <input class="input" id="g_linktitle" value="${s ? esc(s.link_title || '') : ''}"
+ placeholder="如：点我填表（留空显示「打开活动链接」）"></div>
+ <div class="form-row"><label class="field">报名二维码</label>
+ <div class="qr-drop">
+ <img id="g_qrimg" src="${esc(qrUrl)}" alt="二维码预览" style="${qrUrl ? '' : 'display:none'}">
+ <span class="qr-ph" id="g_qrph" style="${qrUrl ? 'display:none' : ''}">还没上传二维码</span>
+ <input class="input input-sm" type="file" id="g_qrfile" accept="image/*" style="max-width:210px">
+ <button class="btn btn-sm" id="g_qrclear" style="${qrUrl ? '' : 'display:none'}">移除</button>
+ </div>
+ <div class="hint">支持 jpg / png / gif / webp 等图片；选好就立即上传并预览，点「发布 / 保存」才真正挂到这条报名上。</div>
+ </div>
+ <div class="hint">截止时间一到，活动链接和二维码会自动清除（报名记录本身保留）；没填截止时间的不会自动清除。</div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">${isNew ? '发布' : '保存'}</button>`
+ }));
+
+ const drawQr = () => {
+ $('#g_qrimg', m.el).src = qrUrl;
+ $('#g_qrimg', m.el).style.display = qrUrl ? '' : 'none';
+ $('#g_qrph', m.el).style.display = qrUrl ? 'none' : '';
+ $('#g_qrclear', m.el).style.display = qrUrl ? '' : 'none';
+ };
+ $('#g_qrfile', m.el).onchange = async (e) => {
+ const file = e.target.files && e.target.files[0];
+ if (!file) return;
+ if (!/^image\//.test(file.type)) { toast('二维码请选图片文件', 'err'); e.target.value = ''; return; }
+ const btn = $('#save', m.el);
+ btn.disabled = true; toast('二维码上传中…');
+ try {
+ const r = await API.upload(file, 'todo_qr');
+ qrUrl = r.url; drawQr(); toast('二维码已上传，记得点保存', 'ok');
+ } catch (err) { toast(err.message, 'err'); }
+ finally { btn.disabled = false; e.target.value = ''; }
+ };
+ $('#g_qrclear', m.el).onclick = () => { qrUrl = ''; drawQr(); };
+ $('#g_qrimg', m.el).onclick = () => { if (qrUrl) showQr(qrUrl); };
+
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ title: $('#g_title', m.el).value.trim(),
+ description: $('#g_desc', m.el).value,
+ deadline: $('#g_due', m.el).value ? $('#g_due', m.el).value.replace('T', ' ') : '',
+ max_people: Number($('#g_max', m.el).value) || 0,
+ link_url: $('#g_link', m.el).value.trim(),
+ link_title: $('#g_linktitle', m.el).value.trim(),
+ qr_url: qrUrl
+ };
+ if (!body.title) return toast('标题不能为空', 'err');
+ if (body.link_url && !/^https?:\/\//i.test(body.link_url))
+ return toast('活动链接要以 http:// 或 https:// 开头', 'err');
+ try {
+ if (isNew) await API.post('/todos/signups', body);
+ else await API.put('/todos/signups/' + s.id, body);
+ toast('已保存', 'ok'); m.close(); renderSignups();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/notices/notices",
+    "pages/gallery/gallery",
+    "pages/me/me",
+    "pages/notice/notice",
+    "pages/todos/todos",
+    "pages/forum/forum",
+    "pages/posts/posts",
+    "pages/post/post",
+    "pages/works/works",
+    "pages/resources/resources",
+    "pages/members/members",
+    "pages/profile/profile",
+    "pages/media/media",
+    "pages/login/login"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "@navBgColor",
+    "navigationBarTextStyle": "@navTxtStyle",
+    "navigationBarTitleText": "示例班级",
+    "backgroundColor": "@bgColor",
+    "backgroundTextStyle": "@bgTxtStyle",
+    "enablePullDownRefresh": false
+  },
+  "tabBar": {
+    "color": "@tabFontColor",
+    "selectedColor": "@tabSelectedColor",
+    "backgroundColor": "@tabBgColor",
+    "borderStyle": "@tabBorderStyle",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页",
+        "iconPath": "images/tab/home.png",
+        "selectedIconPath": "images/tab/home-on.png"
+      },
+      {
+        "pagePath": "pages/notices/notices",
+        "text": "通知",
+        "iconPath": "images/tab/notice.png",
+        "selectedIconPath": "images/tab/notice-on.png"
+      },
+      {
+        "pagePath": "pages/gallery/gallery",
+        "text": "相册",
+        "iconPath": "images/tab/gallery.png",
+        "selectedIconPath": "images/tab/gallery-on.png"
+      },
+      {
+        "pagePath": "pages/me/me",
+        "text": "我的",
+        "iconPath": "images/tab/me.png",
+        "selectedIconPath": "images/tab/me-on.png"
+      }
+    ]
+  },
+  "darkmode": true,
+  "themeLocation": "theme.json",
+  "sitemapLocation": "sitemap.json",
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents"
+}

@@ -1,0 +1,68 @@
+<view class="page post-page">
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+  <view wx:elif="{{err}}" class="card card-pad">
+    <view class="bold danger">加载失败</view>
+    <view class="muted small mt-8">{{err}}</view>
+    <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+  </view>
+
+  <block wx:else>
+    <!-- 主楼 -->
+    <view class="card card-pad">
+      <view class="p-title">{{post.title}}</view>
+      <view class="row gap-16 mt-16">
+        <view class="avatar av-32" style="background:hsl({{post.hue}},62%,52%)">{{post.initial}}</view>
+        <view class="grow">
+          <view class="small bold">{{post.author}}</view>
+          <view class="faint tiny">{{post.time}}</view>
+        </view>
+        <view class="faint tiny">{{post.views}} 浏览</view>
+      </view>
+      <view class="divider"></view>
+      <view class="p-body pre-wrap">{{post.content || '（无正文）'}}</view>
+    </view>
+
+    <!-- 回复 -->
+    <view class="card card-pad mt-20">
+      <view class="bold mb-16">全部回复（{{replies.length}}）</view>
+      <view wx:if="{{!replies.length}}" class="faint small">还没有人回复，来说两句吧～</view>
+      <view wx:for="{{replies}}" wx:key="id" class="reply">
+        <view class="avatar av-32" style="background:hsl({{item.hue}},62%,52%)">{{item.initial}}</view>
+        <view class="grow">
+          <view class="row gap-12">
+            <text class="small bold">{{item.author}}</text>
+            <text wx:if="{{item.role==='admin'||item.role==='superadmin'}}" class="badge badge-primary">
+              {{item.role==='superadmin' ? '站长' : '管理员'}}
+            </text>
+            <text class="grow"></text>
+            <text class="faint tiny">{{item.time}}</text>
+          </view>
+          <view class="r-body pre-wrap">{{item.content}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="bottom-space"></view>
+
+    <!-- 回复输入（吸底） -->
+    <view class="reply-bar">
+      <input
+        class="rb-input"
+        value="{{content}}"
+        placeholder="{{post.locked ? '该帖子已锁定，无法回复' : '写下你的回复…'}}"
+        placeholder-class="ph"
+        disabled="{{post.locked}}"
+        confirm-type="send"
+        bindinput="onInput"
+        bindconfirm="send"
+      />
+      <view
+        class="btn btn-primary btn-sm rb-btn {{(!content || sending || post.locked) ? 'off' : ''}}"
+        bindtap="send"
+      >{{sending ? '发送中' : '发送'}}</view>
+    </view>
+  </block>
+
+</view>

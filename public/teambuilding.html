@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>班级活动</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ /* ---------- 顶部概览 ---------- */
+ .tb-hero { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+ .tb-hero .tb-title { font-size: 1.06rem; font-weight: 700; }
+ .tb-stats { display: flex; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+ .tb-stats .stat-box { min-width: 74px; padding: 10px 12px; }
+
+ /* ---------- 筛选 chip ---------- */
+ .chip {
+ padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border);
+ background: var(--card); color: var(--text-soft); font-size: .86rem; font-weight: 600;
+ cursor: pointer; font-family: inherit; white-space: nowrap;
+ transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+ }
+ .chip:hover { border-color: var(--primary); color: var(--primary); }
+ .chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-ink); }
+
+ /* ---------- 活动卡片 ---------- */
+ .act-card { display: flex; flex-direction: column; gap: 10px; }
+ .act-head { display: flex; gap: 12px; align-items: flex-start; }
+ .act-title { font-weight: 700; font-size: 1.02rem; line-height: 1.4; }
+ .act-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: .84rem; color: var(--muted); margin-top: 5px; }
+ .act-sum { color: var(--text-soft); font-size: .92rem; }
+ .act-foot {
+ display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+ margin-top: auto; padding-top: 11px; border-top: 1px solid var(--border);
+ }
+ .act-body { white-space: pre-wrap; line-height: 1.75; font-size: .93rem; }
+
+ /* ---------- 点子卡片 ---------- */
+ .idea-card { display: flex; flex-direction: column; gap: 7px; }
+ .idea-title { font-weight: 700; }
+ .idea-meta { font-size: .78rem; color: var(--muted); }
+ .like-btn {
+ display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border);
+ background: var(--card); border-radius: 999px; padding: 5px 13px; cursor: pointer;
+ font-size: .85rem; font-family: inherit; color: var(--text-soft);
+ transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+ }
+ .like-btn:hover { border-color: var(--primary); color: var(--primary); }
+ .like-btn.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+
+ /* ---------- 照片墙 ---------- */
+ .ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 12px; }
+ .ph-item {
+ position: relative; border-radius: 3px; overflow: hidden; background: var(--surface-2);
+ aspect-ratio: 4 / 3; cursor: zoom-in; border: 1px solid var(--border);
+ }
+ .ph-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+ .ph-cap {
+ position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 10px 8px;
+ font-size: .8rem; color: #fff; background: rgba(0,0,0,.66);
+ }
+ .ph-del {
+ position: absolute; top: 7px; right: 7px; width: 26px; height: 26px; border-radius: 50%;
+ border: none; background: rgba(0, 0, 0, .55); color: #fff; font-size: 15px; line-height: 1;
+ cursor: pointer; display: grid; place-items: center; padding: 0;
+ }
+ .ph-del:hover { background: var(--danger); }
+
+ /* ---------- 报名名单 ---------- */
+ .sign-list { display: flex; flex-wrap: wrap; gap: 8px; }
+ .sign-chip {
+ display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px 6px 7px;
+ border: 1px solid var(--border); border-radius: 999px; font-size: .87rem; background: var(--card);
+ }
+
+ /* ---------- 手机 ---------- */
+ @media (max-width: 560px) {
+ .tb-stats { margin-left: 0; width: 100%; }
+ .tb-stats .stat-box { flex: 1; min-width: 0; padding: 9px 6px; }
+ .tb-stats .stat-box b { font-size: 1.25rem; }
+ .act-foot .btn { flex: 1; }
+ .ph-grid { grid-template-columns: repeat(2, 1fr); gap: 9px; }
+ /* 触控目标不小于 40px —— 手指点得准比好看重要（与全局 .btn-sm 的手机规则一致） */
+ .chip { min-height: 40px; padding: 10px 16px; display: inline-flex; align-items: center; }
+ .like-btn { min-height: 40px; min-width: 64px; padding: 9px 15px; justify-content: center; }
+ .ph-del { width: 40px; height: 40px; font-size: 19px; }
+ }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div>
+ <h1>班级活动</h1>
+ 
+ </div>
+ <div class="btn-group" id="headActions"></div>
+ </div>
+
+ <section class="card card-pad mb-16" id="tbHero" style="display:none"></section>
+
+ <div class="tabs">
+ <button class="tab on" data-tab="activity">活动</button>
+ <button class="tab" data-tab="idea">点子库</button>
+ <button class="tab" data-tab="photo">照片墙</button>
+ </div>
+
+ <div id="view"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+/* =====================================================================
+ 团建设（独立模块）
+ 三个 Tab：活动（含报名）/ 点子库 / 照片墙
+ ===================================================================== */
+let TAB = param('tab') || 'activity';
+let OVERVIEW = null;
+let ACTS = []; // 活动列表缓存（照片上传时选关联活动用）
+let IDEA_KIND = param('kind') || '';
+
+const KIND_META = {
+ game: { t: '游戏', label: '破冰游戏' },
+ spot: { t: '地点', label: '周边地点' },
+ tip: { t: '贴士', label: '组局小贴士' }
+};
+const STATUS_META = {
+ planning: ['筹备中', 'badge-warn'],
+ open: ['报名中', 'badge-success'],
+ done: ['已结束', 'badge'],
+ cancelled: ['已取消', 'badge-accent']
+};
+
+(async function () {
+ await initLayout('teambuilding', { requireAuth: true });
+ $$('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+ loadOverview();
+ switchTab(TAB);
+})();
+
+/* 活动正文用的是「纯文本 + 简单 markdown 风格」，这里做一层极轻的渲染，
+ 让 ## 标题 / **加粗** / - 列表 看起来正常些。先 esc 再替换，不会引入 XSS。 */
+function richText(s) {
+ return esc(s || '')
+ .replace(/^#{1,3} +(.+)$/gm, '<b>$1</b>')
+ .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+ .replace(/^[-*] +(.+)$/gm, '· $1')
+ .replace(/^-{3,}$/gm, '');
+}
+
+function switchTab(t) {
+ TAB = t;
+ $$('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+ history.replaceState(null, '', 'teambuilding.html?tab=' + t);
+ if (t === 'activity') renderActivities();
+ else if (t === 'idea') renderIdeas();
+ else renderPhotos();
+}
+
+/* ============================ 概览 ============================ */
+async function loadOverview() {
+ try {
+ OVERVIEW = await API.get('/teambuilding/overview');
+ renderHero();
+ } catch (e) { /* 概览不是关键路径 */ }
+}
+
+function renderHero() {
+ const s = (OVERVIEW && OVERVIEW.stats) || {};
+ const up = (OVERVIEW && OVERVIEW.upcoming) || [];
+ const next = up[0];
+ const nextLine = next
+ ? `下一场：<b>${esc(next.title)}</b>${next.meet_time ? ' · ' + esc(fmtFull(next.meet_time)) : '（时间待定）'}`
+ : '暂时没有进行中的活动 —— 有想法的同学去「点子库」出个主意吧。';
+ $('#tbHero').style.display = '';
+ $('#tbHero').innerHTML = `
+ <div class="tb-hero">
+ <div style="flex:1;min-width:0">
+ <div class="tb-title"> 班级团建大本营</div>
+ <div class="muted small mt-10">${nextLine}</div>
+ </div>
+ <div class="tb-stats">
+ <div class="stat-box"><b>${s.activities || 0}</b><span>活动</span></div>
+ <div class="stat-box"><b>${s.open || 0}</b><span>进行中</span></div>
+ <div class="stat-box"><b>${s.ideas || 0}</b><span>点子</span></div>
+ <div class="stat-box"><b>${s.photos || 0}</b><span>照片</span></div>
+ </div>
+ </div>`;
+}
+
+/* ============================ 活动 ============================ */
+async function renderActivities() {
+ $('#view').innerHTML = loadingState();
+ $('#headActions').innerHTML = isAdmin() ? '<button class="btn btn-primary" id="newAct">＋ 发起活动</button>' : '';
+ if ($('#newAct')) $('#newAct').onclick = () => editActivity(null);
+
+ try {
+ const r = await API.get('/teambuilding/activities');
+ ACTS = r.items || [];
+ const head = `<div class="page-head" style="margin-bottom:12px">
+ <div class="muted small">共 ${ACTS.length} 场活动${isAdmin() ? ' · 管理员可发起 / 编辑 / 删除' : ''}</div>
+ </div>`;
+ const body = ACTS.length
+ ? `<div class="grid grid-2">${ACTS.map(actCard).join('')}</div>`
+ : emptyState('还没有活动 —— 等班委发起第一场团建吧');
+ $('#view').innerHTML = head + body;
+
+ $$('[data-detail]').forEach(b => b.onclick = () => viewActivity(b.dataset.detail));
+ $$('[data-sign]').forEach(b => b.onclick = () => signActivity(b.dataset.sign));
+ $$('[data-aedit]').forEach(b => b.onclick = () => editActivity(ACTS.find(x => String(x.id) === String(b.dataset.aedit))));
+ $$('[data-adel]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除这场活动？报名记录会一起删掉（照片会保留为「日常花絮」）。', { danger: true, okText: '删除' })) return;
+ try { await API.del('/teambuilding/activities/' + b.dataset.adel); toast('已删除', 'ok'); loadOverview(); renderActivities(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function actCard(a) {
+ const [st, cls] = STATUS_META[a.status] || [a.status, 'badge'];
+ const full = a.capacity > 0 && (a.people_total || 0) >= a.capacity;
+ const canJoin = a.status === 'open' || a.status === 'planning';
+ return `<div class="card card-pad act-card">
+ <div class="act-head">
+ <div class="section-icon" aria-hidden="true"></div>
+ <div style="flex:1;min-width:0">
+ <div class="act-title">${esc(a.title)}</div>
+ <div class="act-meta">
+ <span class="badge ${cls}">${st}</span>
+ <span>${a.meet_time ? esc(fmtFull(a.meet_time)) : '时间待定'}</span>
+ ${a.location ? `<span>${esc(a.location)}</span>` : ''}
+ </div>
+ </div>
+ </div>
+ ${a.summary ? `<div class="act-sum">${esc(a.summary)}</div>` : ''}
+ <div class="act-foot">
+ <span class="badge badge-primary"> ${a.signup_count || 0} 人报名${(a.people_total && a.people_total !== a.signup_count) ? `（共 ${a.people_total} 人）` : ''}${a.capacity > 0 ? ` / 上限 ${a.capacity}` : ''}</span>
+ ${a.budget ? `<span class="muted small">${esc(a.budget)}</span>` : ''}
+ ${a.photo_count ? `<span class="muted small">${a.photo_count}</span>` : ''}
+ <span style="flex:1"></span>
+ <button class="btn btn-sm" data-detail="${a.id}">详情</button>
+ ${canJoin ? `<button class="btn btn-sm ${a.signed ? '' : 'btn-primary'}" data-sign="${a.id}">${a.signed ? '已报名' : (full ? '已满' : '我要报名')}</button>` : ''}
+ ${isAdmin() ? `<button class="btn btn-sm" data-aedit="${a.id}">编辑</button>
+ <button class="btn btn-sm btn-danger" data-adel="${a.id}">删除</button>` : ''}
+ </div>
+ </div>`;
+}
+
+async function viewActivity(id) {
+ let r;
+ try { r = await API.get('/teambuilding/activities/' + id); }
+ catch (e) { return toast(e.message, 'err'); }
+ const a = r.activity, [st, cls] = STATUS_META[a.status] || [a.status, 'badge'];
+ const canJoin = a.status === 'open' || a.status === 'planning';
+
+ const signBlock = r.signups.length ? `<div class="sign-list">${r.signups.map(s =>
+ `<span class="sign-chip">${avatar(s.name, s.avatar, 24)}${esc(s.name)}${s.people > 1 ? ` <b>+${s.people - 1}</b>` : ''}${s.note ? `<span class="muted small">· ${esc(s.note)}</span>` : ''}</span>`
+ ).join('')}</div>`
+ : `<div class="muted small">还没有人报名，来当第一个？</div>`;
+
+ const photoBlock = r.photos.length
+ ? `<div class="ph-grid mt-16">${r.photos.map(p =>
+ `<div class="ph-item" data-lb="${esc(p.url)}"><img src="${esc(p.url)}" alt="${esc(p.caption || '团建照片')}" loading="lazy"></div>`).join('')}</div>`
+ : '';
+
+ const m = openModal(modalHtml({
+ title: esc(a.title),
+ body: `
+ <div class="flex gap-10 wrap items-center mb-16">
+ <span class="badge ${cls}">${st}</span>
+ <span class="muted small">${a.meet_time ? esc(fmtFull(a.meet_time)) : '时间待定'}</span>
+ ${a.location ? `<span class="muted small">${esc(a.location)}</span>` : ''}
+ ${a.budget ? `<span class="muted small">${esc(a.budget)}</span>` : ''}
+ </div>
+ ${a.summary ? `<p class="bold">${esc(a.summary)}</p>` : ''}
+ ${a.content ? `<div class="act-body">${richText(a.content)}</div>` : ''}
+ <div class="divider"></div>
+ <div class="bold mb-10">报名名单（${r.signups.length} 人${a.capacity > 0 ? ` / 上限 ${a.capacity}` : ''}）</div>
+ ${signBlock}
+ ${photoBlock}
+ <div class="hint mt-16">发起人：${esc(a.author_name || '班委')} · ${fmtTime(a.created_at)}</div>`,
+ foot: `${canJoin ? `<button class="btn ${r.mine ? '' : 'btn-primary'}" id="__join">${r.mine ? '取消报名' : '我要报名'}</button>` : ''}
+ <button class="btn" data-close>关闭</button>`
+ }));
+
+ $$('[data-lb]', m.el).forEach(el => el.onclick = () => openLightbox(el.dataset.lb));
+ const jb = $('#__join', m.el);
+ if (jb) jb.onclick = async () => {
+ if (r.mine) {
+ if (!await confirmDialog('取消报名？', { okText: '取消报名', danger: true })) return;
+ try { await API.del('/teambuilding/activities/' + a.id + '/signup'); toast('已取消报名', 'ok'); m.close(); loadOverview(); renderActivities(); }
+ catch (e) { toast(e.message, 'err'); }
+ } else {
+ m.close(); signActivity(a.id);
+ }
+ };
+}
+
+function signActivity(id) {
+ const a = ACTS.find(x => String(x.id) === String(id)) || {};
+ const m = openModal(modalHtml({
+ title: '报名：' + esc(a.title || ''),
+ body: `
+ <div class="form-row">
+ <label class="bold">参加人数</label>
+ <input class="input" type="number" id="__p" min="1" max="20" value="1">
+ <div class="hint">含你自己。想带朋友 / 家长就填上，方便班委算人数订位置。</div>
+ </div>
+ <div class="form-row mb-0">
+ <label class="bold">备注（可选）</label>
+ <input class="input" id="__note" maxlength="200" placeholder="比如：周六下午都行 / 我带个球">
+ <div class="hint">写点你方便的时段，班委好挑时间。</div>
+ </div>`,
+ foot: `<button class="btn" data-close>取消</button>
+ <button class="btn btn-primary" id="__ok">确认报名</button>`
+ }));
+ $('#__ok', m.el).onclick = async () => {
+ try {
+ await API.post('/teambuilding/activities/' + id + '/signup', {
+ people: Number($('#__p', m.el).value) || 1,
+ note: $('#__note', m.el).value
+ });
+ toast('报名成功，到时候见！', 'ok');
+ m.close(); loadOverview(); renderActivities();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function editActivity(a) {
+ const isNew = !a;
+ a = a || {};
+ const m = openModal(modalHtml({
+ title: isNew ? '发起团建活动' : '编辑活动',
+ body: `
+ <div class="form-row">
+ <label class="bold">活动标题 *</label>
+ <input class="input" id="__title" maxlength="120" value="${esc(a.title || '')}" placeholder="比如：周末去天鹅湖走一圈">
+ </div>
+ <div class="form-row">
+ <label class="bold">一句话简介</label>
+ <input class="input" id="__summary" maxlength="200" value="${esc(a.summary || '')}" placeholder="列表卡片上显示，比如「下午四点出发，逛完顺路吃饭」">
+ </div>
+ <div class="grid grid-2" style="gap:12px">
+ <div class="form-row">
+ <label class="bold">状态</label>
+ <select class="select" id="__status">
+ <option value="planning">筹备中（还没定时间）</option>
+ <option value="open">报名中</option>
+ <option value="done">已结束</option>
+ <option value="cancelled">已取消</option>
+ </select>
+ </div>
+ <div class="form-row">
+ <label class="bold">人数上限</label>
+ <input class="input" type="number" id="__cap" min="0" max="999" value="${a.capacity || 0}">
+ <div class="hint">0 = 不限</div>
+ </div>
+ </div>
+ <div class="grid grid-2" style="gap:12px">
+ <div class="form-row">
+ <label class="bold">集合时间</label>
+ <input class="input" type="datetime-local" id="__time" value="${a.meet_time ? esc(String(a.meet_time).replace(' ', 'T').slice(0, 16)) : ''}">
+ </div>
+ <div class="form-row">
+ <label class="bold">集合地点</label>
+ <input class="input" id="__loc" maxlength="120" value="${esc(a.location || '')}" placeholder="比如：南门">
+ </div>
+ </div>
+ <div class="form-row">
+ <label class="bold">预算</label>
+ <input class="input" id="__budget" maxlength="60" value="${esc(a.budget || '')}" placeholder="比如：人均 50~80，AA 制">
+ </div>
+ <div class="form-row mb-0">
+ <label class="bold">详细说明</label>
+ <textarea class="textarea" id="__content" rows="7" placeholder="怎么玩、带什么、注意事项……">${esc(a.content || '')}</textarea>
+ </div>`,
+ foot: `<button class="btn" data-close>取消</button>
+ <button class="btn btn-primary" id="__save">${isNew ? '发起活动' : '保存'}</button>`
+ }));
+ $('#__status', m.el).value = a.status || 'open';
+
+ $('#__save', m.el).onclick = async () => {
+ const time = $('#__time', m.el).value; // 'YYYY-MM-DDTHH:MM'
+ const payload = {
+ title: $('#__title', m.el).value.trim(),
+ summary: $('#__summary', m.el).value.trim(),
+ status: $('#__status', m.el).value,
+ capacity: Number($('#__cap', m.el).value) || 0,
+ meet_time: time ? time.replace('T', ' ') : '',
+ location: $('#__loc', m.el).value.trim(),
+ budget: $('#__budget', m.el).value.trim(),
+ content: $('#__content', m.el).value
+ };
+ if (!payload.title) return toast('标题不能为空', 'err');
+ try {
+ if (isNew) await API.post('/teambuilding/activities', payload);
+ else await API.put('/teambuilding/activities/' + a.id, payload);
+ toast(isNew ? '活动已发起' : '已保存', 'ok');
+ m.close(); loadOverview(); renderActivities();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* ============================ 点子库 ============================ */
+async function renderIdeas() {
+ $('#view').innerHTML = loadingState();
+ $('#headActions').innerHTML = '<button class="btn btn-primary" id="newIdea">＋ 贡献点子</button>';
+ $('#newIdea').onclick = () => editIdea(null);
+
+ try {
+ const r = await API.get('/teambuilding/ideas' + (IDEA_KIND ? '?kind=' + IDEA_KIND : ''));
+ const items = r.items || [];
+ const chips = [['', '全部'], ['game', '破冰游戏'], ['spot', '周边地点'], ['tip', '组局贴士']]
+ .map(([k, t]) => `<button class="chip ${IDEA_KIND === k ? 'on' : ''}" data-kind="${k}">${t}</button>`).join('');
+
+ const head = `<div class="page-head" style="margin-bottom:12px">
+ <div class="btn-group">${chips}</div>
+ <div class="muted small">共 ${items.length} 条 · 按点赞排序</div>
+ </div>`;
+ const body = items.length
+ ? `<div class="grid grid-3">${items.map(ideaCard).join('')}</div>`
+ : emptyState('这个分类下还没有内容，来补第一条吧');
+ $('#view').innerHTML = head + body;
+
+ $$('[data-kind]').forEach(b => b.onclick = () => { IDEA_KIND = b.dataset.kind; renderIdeas(); });
+ $$('[data-like]').forEach(b => b.onclick = async () => {
+ try {
+ const res = await API.post('/teambuilding/ideas/' + b.dataset.like + '/like');
+ b.classList.toggle('on', !!res.liked);
+ b.querySelector('b').textContent = res.like_count;
+ } catch (e) { toast(e.message, 'err'); }
+ });
+ $$('[data-iedit]').forEach(b => b.onclick = () => editIdea(items.find(x => String(x.id) === String(b.dataset.iedit))));
+ $$('[data-idel]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除这条点子？', { danger: true, okText: '删除' })) return;
+ try { await API.del('/teambuilding/ideas/' + b.dataset.idel); toast('已删除', 'ok'); loadOverview(); renderIdeas(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function ideaCard(i) {
+ const km = KIND_META[i.kind] || { t: '点子' };
+ const mine = ME && ME.id === i.author_id;
+ return `<div class="card card-pad idea-card">
+ <div class="flex items-center gap-10">
+ <span class="tag">${km.t}</span>
+ <span style="flex:1"></span>
+ <button class="like-btn ${i.liked ? 'on' : ''}" data-like="${i.id}"><b>${i.like_count || 0}</b></button>
+ </div>
+ <div class="idea-title">${esc(i.title)}</div>
+ ${i.meta ? `<div class="idea-meta">${esc(i.meta)}</div>` : ''}
+ ${i.content ? `<div class="muted small">${esc(i.content)}</div>` : ''}
+ <div class="flex items-center gap-10" style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border)">
+ <span class="muted small">${esc(i.author_name || '班委')}</span>
+ <span style="flex:1"></span>
+ ${(isAdmin() || mine) ? `<button class="btn btn-sm" data-iedit="${i.id}">编辑</button>
+ <button class="btn btn-sm btn-danger" data-idel="${i.id}">删除</button>` : ''}
+ </div>
+ </div>`;
+}
+
+function editIdea(i) {
+ const isNew = !i;
+ i = i || {};
+ const m = openModal(modalHtml({
+ title: isNew ? '贡献一个点子' : '编辑点子',
+ body: `
+ <div class="form-row">
+ <label class="bold">类型</label>
+ <select class="select" id="__kind">
+ <option value="game"> 破冰游戏</option>
+ <option value="spot"> 周边地点</option>
+ <option value="tip"> 组局小贴士</option>
+ </select>
+ </div>
+ <div class="form-row">
+ <label class="bold">标题 *</label>
+ <input class="input" id="__title" maxlength="80" value="${esc(i.title || '')}" placeholder="比如：海龟汤 / 大蜀山">
+ </div>
+ <div class="form-row">
+ <label class="bold">附加信息</label>
+ <input class="input" id="__meta" maxlength="80" value="${esc(i.meta || '')}" placeholder="比如：30 分钟 · 零道具 / 打车 30 分钟 · 人均 30">
+ <div class="hint">耗时、道具、交通、人均花费…… 一行写完。</div>
+ </div>
+ <div class="form-row mb-0">
+ <label class="bold">说明</label>
+ <textarea class="textarea" id="__content" rows="4" maxlength="2000" placeholder="怎么玩 / 怎么去 / 有什么坑">${esc(i.content || '')}</textarea>
+ </div>`,
+ foot: `<button class="btn" data-close>取消</button>
+ <button class="btn btn-primary" id="__save">${isNew ? '提交' : '保存'}</button>`
+ }));
+ $('#__kind', m.el).value = i.kind || 'game';
+
+ $('#__save', m.el).onclick = async () => {
+ const payload = {
+ kind: $('#__kind', m.el).value,
+ title: $('#__title', m.el).value.trim(),
+ meta: $('#__meta', m.el).value.trim(),
+ content: $('#__content', m.el).value.trim()
+ };
+ if (!payload.title) return toast('标题不能为空', 'err');
+ try {
+ if (isNew) await API.post('/teambuilding/ideas', payload);
+ else await API.put('/teambuilding/ideas/' + i.id, payload);
+ toast(isNew ? '已提交，谢谢补充！' : '已保存', 'ok');
+ m.close(); loadOverview(); renderIdeas();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* ============================ 照片墙 ============================ */
+async function renderPhotos() {
+ $('#view').innerHTML = loadingState();
+ $('#headActions').innerHTML = '<button class="btn btn-primary" id="upPhoto">＋ 上传照片</button>';
+ $('#upPhoto').onclick = uploadPhoto;
+
+ try {
+ const r = await API.get('/teambuilding/photos');
+ const items = r.items || [];
+ const head = `<div class="page-head" style="margin-bottom:12px">
+ <div class="muted small">共 ${items.length} 张 · 每次活动的合影与花絮都放这儿</div>
+ </div>`;
+ const body = items.length
+ ? `<div class="ph-grid">${items.map(phItem).join('')}</div>`
+ : emptyState('还没有团建照片 —— 等第一次活动结束，这里就有内容啦');
+ $('#view').innerHTML = head + body;
+
+ $$('[data-photo]').forEach(el => el.onclick = e => {
+ if (e.target.closest('[data-pdel]')) return;
+ openLightbox(el.dataset.photo);
+ });
+ $$('[data-pdel]').forEach(b => b.onclick = async e => {
+ e.stopPropagation();
+ if (!await confirmDialog('删除这张照片？', { danger: true, okText: '删除' })) return;
+ try { await API.del('/teambuilding/photos/' + b.dataset.pdel); toast('已删除', 'ok'); loadOverview(); renderPhotos(); }
+ catch (err) { toast(err.message, 'err'); }
+ });
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function phItem(p) {
+ const canDel = isAdmin() || (ME && ME.id === p.uploader_id);
+ return `<div class="ph-item" data-photo="${esc(p.url)}">
+ <img src="${esc(p.url)}" alt="${esc(p.caption || '团建照片')}" loading="lazy">
+ ${p.caption ? `<div class="ph-cap">${esc(p.caption)}</div>` : ''}
+ ${canDel ? `<button class="ph-del" data-pdel="${p.id}" title="删除">×</button>` : ''}
+ </div>`;
+}
+
+function openLightbox(url) {
+ const m = openModal(modalHtml({
+ title: '照片',
+ size: 'modal-lg',
+ body: `<img src="${esc(url)}" alt="团建照片" style="width:100%;border-radius: 3px;display:block">`,
+ foot: `<button class="btn" data-close>关闭</button>`
+ }));
+ return m;
+}
+
+async function uploadPhoto() {
+ if (!ACTS.length) { try { ACTS = (await API.get('/teambuilding/activities')).items || []; } catch (e) {} }
+ const opts = ['<option value="">不关联活动（日常花絮）</option>']
+ .concat(ACTS.map(a => `<option value="${a.id}">${esc(a.title)}</option>`)).join('');
+
+ const m = openModal(modalHtml({
+ title: '上传团建照片',
+ body: `
+ <div class="form-row">
+ <label class="bold">选择图片 *</label>
+ <input class="input" type="file" id="__file" accept="image/*">
+ </div>
+ <div class="form-row">
+ <label class="bold">关联活动</label>
+ <select class="select" id="__act">${opts}</select>
+ </div>
+ <div class="form-row mb-0">
+ <label class="bold">说明（可选）</label>
+ <input class="input" id="__cap" maxlength="120" placeholder="比如：第一次破冰局合影">
+ </div>
+ <div class="hint mt-10">建议先问一下同框的同学，有人不愿意露脸就打个码或者别发。</div>`,
+ foot: `<button class="btn" data-close>取消</button>
+ <button class="btn btn-primary" id="__up">上传</button>`
+ }));
+
+ $('#__up', m.el).onclick = async () => {
+ const f = $('#__file', m.el).files[0];
+ if (!f) return toast('请先选一张图片', 'err');
+ const btn = $('#__up', m.el);
+ btn.disabled = true; btn.textContent = '上传中…';
+ try {
+ const up = await API.upload(f, 'teambuilding');
+ await API.post('/teambuilding/photos', {
+ url: up.url,
+ caption: $('#__cap', m.el).value.trim(),
+ activity_id: $('#__act', m.el).value || null
+ });
+ toast('上传成功', 'ok');
+ m.close(); loadOverview(); renderPhotos();
+ } catch (e) {
+ toast(e.message, 'err');
+ btn.disabled = false; btn.textContent = '上传';
+ }
+ };
+}
+</script>
+</body>
+</html>

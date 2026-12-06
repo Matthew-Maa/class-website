@@ -1,0 +1,71 @@
+<view class="page page-tab">
+
+  <!-- 已登录 -->
+  <block wx:if="{{user}}">
+    <view class="card me-card">
+      <view class="me-row">
+        <view class="avatar av-72" style="background:hsl({{hue}},62%,52%)">{{initial}}</view>
+        <view class="grow">
+          <view class="me-name">
+            {{user.name}}
+            <text wx:if="{{roleText !== '成员'}}" class="badge badge-primary ml-8">{{roleText}}</text>
+          </view>
+          <view class="muted small mt-8" bindtap="copyStudentId">学号：{{user.student_id}}（点按复制）</view>
+          <view wx:if="{{user.signature}}" class="faint tiny mt-8 ellipsis">{{user.signature}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="card mt-20">
+      <view class="cell" bindtap="goProfile">
+        <view class="row gap-16"><text class="ci">👤</text><text>我的主页</text></view>
+        <text class="cell-arrow">›</text>
+      </view>
+      <view class="cell" bindtap="goEdit">
+        <view class="row gap-16"><text class="ci">✏️</text><text>编辑资料</text></view>
+        <text class="cell-arrow">›</text>
+      </view>
+      <view class="cell" data-url="/pages/todos/todos" bindtap="go">
+        <view class="row gap-16"><text class="ci">✅</text><text>我的代办 · 报名</text></view>
+        <text class="cell-arrow">›</text>
+      </view>
+      <view class="cell" data-url="/pages/members/members" bindtap="go">
+        <view class="row gap-16"><text class="ci">👥</text><text>班级成员</text></view>
+        <text class="cell-arrow">›</text>
+      </view>
+    </view>
+
+    <view class="card mt-20">
+      <view class="cell" bindtap="logout">
+        <view class="row gap-16"><text class="ci">🚪</text><text class="danger">退出登录</text></view>
+        <text class="cell-arrow">›</text>
+      </view>
+    </view>
+  </block>
+
+  <!-- 未登录 -->
+  <block wx:elif="{{!checking}}">
+    <view class="card card-pad guest">
+      <view class="guest-ico">👋</view>
+      <view class="bold mt-16">你还没有登录</view>
+      <view class="muted small mt-12">
+        通知、相册可以随便看；<br />代办、论坛、作品、学习资料需要登录后才能访问。
+      </view>
+      <view class="btn btn-primary btn-block mt-24" bindtap="login">立即登录</view>
+    </view>
+
+    <view class="card mt-20">
+      <view class="cell" data-url="/pages/members/members" bindtap="go">
+        <view class="row gap-16"><text class="ci">👥</text><text>班级成员</text></view>
+        <text class="cell-arrow">›</text>
+      </view>
+    </view>
+  </block>
+
+  <view wx:else class="loading">加载中…</view>
+
+  <view class="faint tiny foot">
+    {{settings.site_name || '班级空间'}} · 微信小程序版
+  </view>
+
+</view>

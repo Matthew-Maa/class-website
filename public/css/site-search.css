@@ -1,0 +1,107 @@
+/* =====================================================================
+   站内功能搜索 site-search.css
+   ===================================================================== */
+
+#ssBox{display:flex;align-items:center;gap:4px}
+#ssBox #ssOpen{flex:none}
+
+/* 收起的搜索框：点放大镜才展开，平时只占一个图标 */
+#ssField{
+  display:none;align-items:center;gap:6px;
+  border:1px solid var(--border);background:var(--card);
+  padding:0 8px;height:30px;border-radius:3px;
+}
+#ssBox.on #ssField{display:flex}
+#ssBox.on #ssOpen{display:none}
+
+#ssInput{
+  border:0;outline:none;background:transparent;color:var(--text);
+  font:inherit;font-size:13px;width:230px;height:100%;
+}
+#ssInput::-webkit-search-cancel-button{display:none}
+#ssEsc{
+  font-family:inherit;font-size:11px;color:var(--muted);
+  border:1px solid var(--border);border-radius:3px;padding:0 4px;line-height:15px;
+}
+
+/* 结果面板：贴在顶栏下方，不遮住顶栏本身 */
+#ssPanel{
+  position:fixed;z-index:200;display:none;
+  left:50%;transform:translateX(-50%) translateY(-6px);
+  top:calc(var(--header-h,58px) + 8px);
+  width:min(560px,calc(100vw - 28px));
+  background:var(--card);border:1px solid var(--border);
+  box-shadow:0 24px 60px -30px rgba(0,0,0,.5);
+  opacity:0;transition:opacity .18s,transform .18s;
+  max-height:min(70vh,520px);display:none;flex-direction:column;
+}
+#ssPanel.on{display:flex;opacity:1;transform:translateX(-50%) translateY(0)}
+
+#ssList{overflow-y:auto;padding:6px;flex:1}
+.ss-g{
+  font-size:11px;color:var(--muted);letter-spacing:.1em;
+  padding:8px 10px 4px;
+}
+.ss-row{
+  display:flex;align-items:center;gap:10px;width:100%;
+  border:0;background:transparent;color:var(--text);
+  font:inherit;text-align:left;padding:9px 10px;cursor:pointer;
+  border-radius:2px;transition:background .12s;
+}
+.ss-row:hover,.ss-row.on{background:var(--row-hover,#f0efea)}
+.ss-t{font-size:14px;font-weight:600;flex:none;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ss-d{flex:1;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ss-tag{
+  flex:none;font-size:11px;color:var(--primary);
+  border:1px solid currentColor;border-radius:2px;padding:0 5px;line-height:16px;opacity:.75;
+}
+
+#ssFoot{
+  flex:none;border-top:1px solid var(--border);
+  padding:7px 12px;font-size:11px;color:var(--muted);
+}
+#ssEmpty{padding:22px 14px;font-size:13px;color:var(--muted);line-height:1.7}
+
+/* 手机上：搜索框铺满一行，面板贴着顶栏 */
+@media (max-width:560px){
+  #ssInput{width:min(46vw,190px)}
+  #ssPanel{top:calc(var(--header-h,58px) + 4px);width:calc(100vw - 16px)}
+  .ss-t{max-width:40%}
+  .ss-d{display:none}
+}
+
+/* 手机上顶栏本来就紧：搜索按钮缩一点，别把「登录」挤出去（2026-11-19） */
+@media (max-width:620px){
+  /* 触控标准要求 ≥40×40，不能为了省地方缩到 32（自测会打回） */
+  #ssBox #ssOpen{width:40px;height:40px}
+  /* 顶栏腾地方：品牌名收窄一点，比压缩点击区安全 */
+  .nav-brand span:last-child{max-width:24vw}
+  #ssBox.on #ssField{position:absolute;right:8px;left:8px;top:50%;transform:translateY(-50%);z-index:5;height:34px}
+  #ssBox.on #ssField{background:var(--card)}
+  #navLinks.open ~ .nav-right #ssBox.on #ssField{position:static;transform:none;width:auto}
+}
+
+/* 手机上顶栏总宽多出 7px：收紧左右内边距和按钮间距，把位置让给「登录」 */
+@media (max-width:620px){
+  .nav{padding:0 12px}
+  .nav-right{gap:4px}
+}
+
+/* 特别窄的屏（≤380）：把顶栏那个明暗切换按钮收起（界面设置里同样能切），
+   品牌名保持完整 —— 只留「8」的方标会让点击区只剩 30px，触控自测会打回 */
+@media (max-width:380px){
+  #themeBtn{display:none}
+}
+
+/* ≤360 的极窄屏：登录按钮和搜索按钮都保留，把品牌名收窄到 12vw（"示例班级" 会省略，
+   但点进去还是首页，右侧按钮全在） */
+@media (max-width:360px){
+  .nav-brand span:last-child{max-width:12vw}
+}
+
+/* 顶栏比正文宽一点：正文仍按 1200 排版，顶栏放到 1320，
+   这样「搜索 + 导航 + 界面 + 主题 + 头像」能并排放下，不用横向滚动（2026-11-19） */
+@media (min-width:1024px){
+  .nav{max-width:1320px}
+  .nav-right{gap:6px}
+}

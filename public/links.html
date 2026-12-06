@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>常用链接</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .link-item { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 38px 10px 2px; border-radius: 0;
+ text-decoration: none; color: inherit; border-bottom: 1px solid var(--border);
+ transition: background-color .15s ease; }
+ .link-item:hover { background: var(--surface-2); border-color: var(--border); transform: none; text-decoration: none; }
+ .link-item > .btn { position: absolute; right: 0; top: 50%; transform: translateY(-50%); opacity: 0; transition: opacity .15s ease; }
+ .link-item:hover > .btn { opacity: 1; }
+ @media (hover: none) { .link-item > .btn { opacity: .65; } }
+ .link-ico { display: none; }
+ .link-main { flex: 1; min-width: 0; }
+ .link-title { font-weight: 600; }
+ .link-desc { font-size: 12px; opacity: .72; margin-top: 2px; }
+ .link-url { font-size: 11px; opacity: .5; word-break: break-all; }
+ .cat-title { display: flex; align-items: center; gap: 8px; margin: 20px 0 8px; font-family: "Noto Serif SC", "Songti SC", "SimSun", serif; font-weight: 700; font-size: 1.05rem; }
+ .cat-title::after { content: ''; flex: 1; height: 1px; background: var(--border, #e5e7eb); }
+ /* 铺开：每个分类下面按列排，屏幕越宽列越多（2026-11-11 用户要求别缩成一条） */
+ .link-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+</style>
+</head>
+<body>
+<div class="container wide">
+ <div class="page-head">
+ <div><h1>常用链接</h1></div>
+ <div class="btn-group" id="adminBar" style="display:none">
+ <button class="btn btn-primary" id="addBtn">＋ 加一条</button>
+ </div>
+ </div>
+
+ <div class="card card-pad mb-16">
+ <div class="form-inline">
+ <input class="input" id="search" placeholder="搜名字 / 说明，比如「成绩」「图书馆」">
+ <label class="flex items-center gap-6 small" style="cursor:pointer;white-space:nowrap">
+ <input type="checkbox" id="onlyLogin"> 只看要登录的
+ </label>
+ </div>
+ </div>
+
+ <div id="wrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+// ME 由 common.js 统一声明
+let GROUPS = [], IS_ADMIN = false;
+
+(async function () {
+ const lay = await initLayout('links', { requireAuth: true });
+ ME = lay && lay.me;
+ IS_ADMIN = !!(ME && (ME.role === 'admin' || ME.role === 'superadmin'));
+ if (IS_ADMIN) $('#adminBar').style.display = '';
+ await load();
+ $('#search').addEventListener('input', render);
+ $('#onlyLogin').onchange = render;
+ $('#addBtn').onclick = () => editLink(null);
+})();
+
+async function load() {
+ try {
+ const r = await API.get('/links');
+ GROUPS = r.groups || [];
+/* 2026-11-19：标题下不放小注释，原来写 #sub 的那行已去掉 */
+ render();
+ } catch (e) { $('#wrap').innerHTML = emptyState('加载失败'); }
+}
+
+function render() {
+ const q = ($('#search').value || '').trim().toLowerCase();
+ const onlyLogin = $('#onlyLogin').checked;
+ let total = 0;
+ const html = GROUPS.map(g => {
+ const items = g.items.filter(i =>
+ (!q || i.title.toLowerCase().includes(q) || (i.description || '').toLowerCase().includes(q)) &&
+ (!onlyLogin || Number(i.need_login) === 1));
+ if (!items.length) return '';
+ total += items.length;
+ return `<div class="cat-title">${esc(g.category)} <span class="muted small">${items.length}</span></div>
+ <div class="link-grid">` + items.map(i => `
+ <a class="link-item" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">
+ <span class="link-main">
+ <span class="link-title">${esc(i.title)}</span>
+ ${Number(i.need_login) ? '<span class="badge badge-accent" style="margin-left:6px">要登录</span>' : ''}
+ <div class="link-desc">${esc(i.description || '')}</div>
+ <div class="link-url">${esc(i.url)}</div>
+ </span>
+ ${IS_ADMIN ? `<button class="btn btn-sm" data-edit="${i.id}" onclick="event.preventDefault();event.stopPropagation();editLink(${i.id})">改</button>` : ''}
+ </a>`).join('') + `</div>`;
+ }).join('');
+ $('#wrap').innerHTML = total ? html : emptyState('没找到匹配的网址');
+}
+
+async function editLink(id) {
+ const all = GROUPS.flatMap(g => g.items);
+ const cur = id ? all.find(x => x.id === id) : null;
+ const m = openModal(modalHtml({
+ title: cur ? '改一条链接' : '加一条链接',
+ body: `
+ <div class="form-row"><label class="field">名字</label><input class="input" id="l_title" value="${cur ? esc(cur.title) : ''}" placeholder="比如：教务系统"></div>
+ <div class="form-row"><label class="field">网址</label><input class="input" id="l_url" value="${cur ? esc(cur.url) : ''}" placeholder="https://..."></div>
+ <div class="form-row"><label class="field">分类</label>
+ <select class="select" id="l_cat">
+ ${['入门', '学习', '科研', '事务', '生活', '学院', '工具', '其他'].map(c =>
+ `<option ${cur && cur.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+ </select></div>
+ <div class="form-row"><label class="field">说明</label><input class="input" id="l_desc" value="${cur ? esc(cur.description || '') : ''}" placeholder="一句话，比如：查成绩、选课"></div>
+ <div class="form-row"><label class="flex items-center gap-6"><input type="checkbox" id="l_login" ${cur && Number(cur.need_login) ? 'checked' : ''}> 需要登录 / 校园网</label></div>`,
+ foot: `${cur ? '<button class="btn btn-danger" id="del">删除</button>' : ''}
+ <button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ title: $('#l_title', m.el).value.trim(),
+ url: $('#l_url', m.el).value.trim(),
+ category: $('#l_cat', m.el).value,
+ description: $('#l_desc', m.el).value.trim(),
+ need_login: $('#l_login', m.el).checked ? 1 : 0
+ };
+ try {
+ if (cur) await API.put('/links/' + cur.id, body);
+ else await API.post('/links', body);
+ toast('已保存', 'ok'); m.close(); await load();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+ if (cur) $('#del', m.el).onclick = async () => {
+ if (!confirm('删掉「' + cur.title + '」？')) return;
+ try { await API.del('/links/' + cur.id); toast('已删除', 'ok'); m.close(); await load(); }
+ catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

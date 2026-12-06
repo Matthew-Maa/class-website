@@ -1,0 +1,54 @@
+<view class="page">
+
+  <view wx:if="{{needLogin}}" class="card card-pad">
+    <view class="bold">需要登录</view>
+    <view class="muted small mt-12">班级成员名单仅对班级成员开放，请先登录。</view>
+    <view class="btn btn-primary btn-block mt-20" bindtap="goLogin">去登录</view>
+  </view>
+
+  <block wx:else>
+    <view class="search">
+      <text class="s-ico">🔍</text>
+      <input
+        class="s-input"
+        value="{{q}}"
+        placeholder="搜索姓名 / 学号"
+        placeholder-class="ph"
+        bindinput="onSearch"
+      />
+    </view>
+
+    <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+    <view wx:elif="{{err}}" class="card card-pad mt-16">
+      <view class="bold danger">加载失败</view>
+      <view class="muted small mt-8">{{err}}</view>
+      <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+    </view>
+
+    <block wx:else>
+      <view class="faint tiny mt-16 mb-12">共 {{users.length}} 位同学</view>
+      <view class="card">
+        <view
+          wx:for="{{users}}"
+          wx:key="id"
+          class="list-item"
+          data-id="{{item.id}}"
+          bindtap="open"
+        >
+          <image wx:if="{{item.avatar}}" class="avatar av-40" src="{{item.avatar}}" mode="aspectFill" />
+          <view wx:else class="avatar av-40" style="background:hsl({{item.hue}},62%,52%)">{{item.initial}}</view>
+          <view class="grow">
+            <view class="row gap-12">
+              <text class="bold">{{item.name}}</text>
+              <text wx:if="{{item.roleText}}" class="badge badge-primary">{{item.roleText}}</text>
+            </view>
+            <view class="faint tiny mt-8 ellipsis">{{item.student_id}}{{item.signature ? ' · ' + item.signature : ''}}</view>
+          </view>
+          <text class="cell-arrow">›</text>
+        </view>
+      </view>
+    </block>
+  </block>
+
+</view>

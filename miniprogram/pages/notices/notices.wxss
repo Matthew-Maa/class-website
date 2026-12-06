@@ -1,0 +1,15 @@
+.notice-item {
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+}
+.notice-item:active { background: var(--card-2); }
+.ni-title {
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.ni-sum {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: var(--text-2);
+  line-height: 1.55;
+}

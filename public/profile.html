@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>个人主页</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .stat-box { text-align: center; padding: 14px; background: var(--surface-2); border-radius: 3px; }
+ .stat-box b { display: block; font-size: 1.5rem; color: var(--primary); font-variant-numeric: tabular-nums; }
+ .stat-box span { font-size: .82rem; color: var(--muted); }
+ .avatar-edit-wrap { position: relative; display: inline-block; cursor: pointer; }
+ .avatar-edit-wrap:hover .avatar-edit-badge { opacity: 1; }
+ .avatar-edit-badge { position: absolute; bottom: 0; right: 0; width: 26px; height: 26px;
+ border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700;
+ display: grid; place-items: center; opacity: .85; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="container" style="max-width:900px">
+ <div id="wrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+const THEME_LABEL = { auto: '跟随系统', light: '浅色', dark: '深色' };
+const ACCENT_LABEL = { blue: '靛蓝', violet: '紫罗兰', teal: '青碧', rose: '绯樱', amber: '琥珀' };
+let U = null, EDITING = false;
+(async function () {
+ await initLayout('', { requireAuth: true });
+ if (!ME) return; // 未登录时 initLayout 已跳转，避免读 ME.id 报错
+ const id = param('id') || ME.id;
+ EDITING = param('edit') === '1';
+ await load(id);
+})();
+
+async function load(id) {
+ $('#wrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/auth/users/' + id);
+ U = r.user;
+ document.title = U.name + ' 的主页';
+ const isMe = ME.id === U.id;
+ const muted = U.muted_until && new Date(U.muted_until) > new Date();
+ $('#wrap').innerHTML = `
+ <div class="profile-hero">
+ <div class="flex items-center gap-16 wrap">
+ <span class="avatar-edit-wrap" ${isMe ? 'id="avatarEdit"' : ''} title="${isMe ? '点头像换一张' : ''}">
+ ${avatar(U.name, U.avatar, 96)}
+ ${isMe ? '<span class="avatar-edit-badge">换</span>' : ''}
+ </span>
+ <div style="flex:1;min-width:200px">
+ <div class="name">${esc(U.name)} ${badgeRole(U.role)}</div>
+ <div style="opacity:.85;font-size:.9rem">学号：${esc(U.student_id)}${U.gender ? ' · ' + esc(U.gender) : ''}${U.political ? ' · ' + esc(U.political) : ''}</div>
+ <div style="opacity:.9;margin-top:6px">${esc(U.signature || '这个人很懒，什么都没写~')}</div>
+ ${muted ? `<div class="mt-10"><span class="badge badge-accent"> 已被禁言至 ${fmtFull(U.muted_until)}</span></div>` : ''}
+ </div>
+ ${isMe ? `<button class="btn" id="editBtn">编辑资料</button>` : ''}
+ </div>
+ </div>
+
+ <div class="grid grid-4 mb-16">
+ <div class="stat-box"><b>${r.stats.posts}</b><span>论坛帖子</span></div>
+ <div class="stat-box"><b>${r.stats.replies}</b><span>回帖</span></div>
+ <div class="stat-box"><b>${r.stats.works}</b><span>交流作品</span></div>
+ <div class="stat-box"><b>${r.stats.repos}</b><span>代码仓库</span></div>
+ </div>
+
+ <section class="card mb-16">
+ <div class="card-head"><h3> 个人资料</h3>${isMe ? '<button class="btn btn-sm" id="editBtn2">编辑</button>' : ''}</div>
+ <div class="card-body">
+ <div class="profile-fields">
+ ${field('姓名', U.name)}${field('学号', U.student_id)}
+ ${field('性别', U.gender)}${field('政治面貌', U.political)}
+ ${field('生日', U.birthday, isMe ? '' : '仅显示月-日')}${field('家乡', U.hometown)}
+ ${field('联系方式', U.contact)}
+ </div>
+ ${isMe && !String(U.birthday || '').trim() ? `<div class="card mt-10 mb-10" style="padding:12px 16px;border-left:3px solid var(--primary)">
+ <div class="flex items-center gap-10 wrap justify-between">
+ <div class="small">你还没填生日，首页「近期生日」里就看不到你，生日当天也不会有全班的祝福。</div>
+ <button class="btn btn-sm btn-primary" id="fillBday">现在去填</button>
+ </div>
+ </div>` : ''}
+ ${isMe ? `<div class="mt-10">
+ <label class="flex items-center gap-8" style="cursor:pointer">
+ <input type="checkbox" id="hideBd" ${U.birthday_hidden ? 'checked' : ''}>
+ <span>隐藏我的生日（生日榜 + 生日当天祝福都关掉）</span>
+ </label>
+ <div class="hint mt-6">生日只会以「月-日」的形式展示给登录同学，不会显示出生年份。
+ 勾选后：既不会出现在「近期生日」里，<b>生日当天也不会被首页通知栏祝福、不能上传生日照片</b>。</div>
+ </div>` : ''}
+ <div class="divider"></div>
+ <div class="mb-10"><b>爱好特长</b><div class="pre-wrap soft mt-10">${esc(U.hobbies || '暂未填写')}</div></div>
+ <div><b>个人简介</b><div class="pre-wrap soft mt-10">${esc(U.bio || '暂未填写')}</div></div>
+ </div>
+ </section>
+
+ <section class="card">
+ <div class="card-head"><h3> 外观偏好</h3></div>
+ <div class="card-body">
+ <div class="muted small mb-10">当前：${THEME_LABEL[Theme.get().theme]} · ${ACCENT_LABEL[Theme.get().accent]} · ${Theme.get().density === 'compact' ? '紧凑' : '舒适'}</div>
+ <button class="btn" id="prefBtn">打开个性化设置</button>
+ <div class="hint mt-10">主题、强调色、界面密度，立即生效并跟随账号。</div>
+ </div>
+ </section>
+
+ ${isMe ? `
+ <section class="card mt-16">
+ <div class="card-head"><h3> 账号安全</h3></div>
+ <div class="card-body">
+ <button class="btn" id="pwdBtn">修改登录密码</button>
+ <div class="hint mt-10">默认密码为你的学号，建议首次登录后修改。</div>
+ </div>
+ </section>` : ''}`;
+
+ if ($('#editBtn')) $('#editBtn').onclick = openEdit;
+ if ($('#editBtn2')) $('#editBtn2').onclick = openEdit;
+ if ($('#fillBday')) $('#fillBday').onclick = () => { openEdit(); setTimeout(() => $('#e_birthday')?.focus(), 60); };
+ if ($('#pwdBtn')) $('#pwdBtn').onclick = openPwd;
+ // 2026-11-11：点头像直接选图 + 立刻保存，不用拐进「编辑资料」再点保存
+ if ($('#avatarEdit')) $('#avatarEdit').onclick = () => quickAvatar();
+ // 登录页点「现在就改」会带着 ?changepwd=1 跳过来，这里直接把改密码的框弹出来
+ if (/[?&]changepwd=1/.test(location.search)) {
+ setTimeout(() => { openPwd(); history.replaceState(null, '', 'profile.html'); }, 300);
+ }
+ if ($('#hideBd')) $('#hideBd').onchange = async (e) => {
+ const on = e.target.checked;
+ try {
+ const r = await API.put('/auth/profile', { birthday_hidden: on ? 1 : 0 });
+ U.birthday_hidden = r.user.birthday_hidden;
+ toast(on ? '已隐藏你的生日' : '已恢复展示生日', 'ok');
+ } catch (err) { e.target.checked = !on; toast(err.message, 'err'); }
+ };
+ $('#prefBtn').onclick = openPreferences;
+ if (EDITING && isMe) { EDITING = false; openEdit(); }
+ } catch (e) { $('#wrap').innerHTML = emptyState('用户不存在'); }
+}
+function field(k, v, note) {
+ return `<div class="field-item"><div class="k">${k}</div><div class="v">${esc(v || '—')}` +
+ (note ? ` <span class="muted small">（${esc(note)}）</span>` : '') + `</div></div>`;
+}
+
+function openEdit() {
+ const m = openModal(modalHtml({
+ title: '编辑我的资料', size: 'modal-lg',
+ body: `
+ <div class="form-row flex gap-10 wrap">
+ <div style="flex:1;min-width:130px"><label class="field">性别</label>
+ <select class="select" id="e_gender">
+ <option value="">未填写</option>
+ <option ${U.gender === '男' ? 'selected' : ''}>男</option>
+ <option ${U.gender === '女' ? 'selected' : ''}>女</option>
+ </select></div>
+ <div style="flex:1;min-width:150px"><label class="field">政治面貌</label>
+ <select class="select" id="e_pol">
+ <option value="">未填写</option>
+ ${['共青团员', '中共预备党员', '中共党员', '群众'].map(p => `<option ${U.political === p ? 'selected' : ''}>${p}</option>`).join('')}
+ </select></div>
+ <div style="flex:1;min-width:150px"><label class="field">生日</label>
+ <input class="input" type="date" id="e_birthday" value="${esc(U.birthday || '')}"></div>
+ </div>
+ <div class="form-row flex gap-10 wrap">
+ <div style="flex:1;min-width:150px"><label class="field">家乡</label>
+ <input class="input" id="e_hometown" value="${esc(U.hometown || '')}" placeholder="如：安徽合肥"></div>
+ <div style="flex:1;min-width:150px"><label class="field">联系方式</label>
+ <input class="input" id="e_contact" value="${esc(U.contact || '')}" placeholder="QQ / 微信 / 手机（可选）"></div>
+ </div>
+ <div class="form-row"><label class="field">个性签名</label>
+ <input class="input" id="e_signature" value="${esc(U.signature || '')}" maxlength="60"></div>
+ <div class="form-row"><label class="field">爱好特长</label>
+ <textarea class="textarea" id="e_hobbies" style="min-height:80px">${esc(U.hobbies || '')}</textarea></div>
+ <div class="form-row"><label class="field">个人简介</label>
+ <textarea class="textarea" id="e_bio" style="min-height:110px">${esc(U.bio || '')}</textarea></div>
+ <div class="form-row"><label class="field">头像</label>
+ <div class="flex items-center gap-10 wrap mb-10">
+ <span id="e_avatar_preview">${avatar(U.name, U.avatar, 64)}</span>
+ <div>
+ <input type="file" class="input" id="e_avatar_file" accept="image/*">
+ <div class="hint mt-10">选完就立刻生效，不用再点保存。</div>
+ </div>
+ </div>
+ <input class="input mt-10" id="e_avatar" value="${esc(U.avatar || '')}" placeholder="头像地址（也可以直接粘图片链接）"></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }));
+ // 头像单独走「选完立刻存」的路子（2026-11-11 修）：
+ // 原来只把地址填进输入框，同学以为上传完就生效，没点保存就走了 ⇒ 别人看不到。
+ $('#e_avatar_file', m.el).addEventListener('change', async e => {
+ const f = e.target.files[0]; if (!f) return;
+ if (f.size > 8 * 1024 * 1024) return toast('图片太大了，换一张小于 8MB 的', 'err');
+ toast('上传中…');
+ try {
+ const r = await API.upload(f, 'avatars');
+ $('#e_avatar', m.el).value = r.url;
+ $('#e_avatar_preview', m.el).innerHTML = avatar(U.name, r.url, 64);
+ // 上传后立刻保存，省得再点一次
+ const saved = await API.put('/auth/profile', { avatar: r.url });
+ ME = saved.user;
+ toast('头像已更新，关了弹窗也能看到', 'ok');
+ } catch (err) { toast(err.message, 'err'); }
+ });
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ gender: $('#e_gender', m.el).value, political: $('#e_pol', m.el).value,
+ birthday: $('#e_birthday', m.el).value, hometown: $('#e_hometown', m.el).value,
+ contact: $('#e_contact', m.el).value, signature: $('#e_signature', m.el).value,
+ hobbies: $('#e_hobbies', m.el).value, bio: $('#e_bio', m.el).value,
+ avatar: $('#e_avatar', m.el).value.trim()
+ };
+ try {
+ const r = await API.put('/auth/profile', body);
+ ME = r.user; toast('已保存', 'ok'); m.close(); load(U.id);
+ setTimeout(() => location.reload(), 500);
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function quickAvatar() {
+ const inp = document.createElement('input');
+ inp.type = 'file'; inp.accept = 'image/*';
+ inp.onchange = async () => {
+ const f = inp.files && inp.files[0];
+ if (!f) return;
+ if (f.size > 8 * 1024 * 1024) return toast('图片太大了，换一张小于 8MB 的', 'err');
+ toast('上传中…');
+ try {
+ const up = await API.upload(f, 'avatars');
+ const saved = await API.put('/auth/profile', { avatar: up.url });
+ ME = saved.user;
+ toast('头像换好了', 'ok');
+ // 立刻重画，不等刷新
+ const wrap = $('#avatarEdit');
+ if (wrap) {
+ const old = wrap.querySelector('.avatar');
+ const tmp = document.createElement('div');
+ tmp.innerHTML = avatar(ME.name, up.url, 96);
+ if (old && tmp.firstElementChild) old.replaceWith(tmp.firstElementChild);
+ }
+ setTimeout(() => location.reload(), 600);
+ } catch (e) { toast(e.message, 'err'); }
+ };
+ inp.click();
+}
+
+function openPwd() {
+ const m = openModal(modalHtml({
+ title: '修改密码',
+ body: `<div class="form-row"><label class="field">原密码</label><input class="input" type="password" id="p_old"></div>
+ <div class="form-row"><label class="field">新密码</label><input class="input" type="password" id="p_new"><div class="hint">至少 4 位，前后空格会被自动去掉</div></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">确定</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ try {
+ await API.put('/auth/password', { oldPassword: $('#p_old', m.el).value, newPassword: $('#p_new', m.el).value });
+ toast('密码已修改', 'ok'); m.close();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

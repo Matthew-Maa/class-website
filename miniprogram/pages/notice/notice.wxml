@@ -1,0 +1,41 @@
+<view class="page">
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+  <view wx:elif="{{err}}" class="card card-pad">
+    <view class="bold danger">加载失败</view>
+    <view class="muted small mt-8">{{err}}</view>
+    <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+  </view>
+
+  <block wx:else>
+    <view class="card card-pad">
+      <view class="d-title">{{item.title}}</view>
+      <view class="row gap-16 mt-16 faint tiny">
+        <text wx:if="{{item.author}}">{{item.author}}</text>
+        <text>{{item.time}}</text>
+      </view>
+      <view class="divider"></view>
+      <view class="d-body pre-wrap">{{item.content}}</view>
+    </view>
+
+    <view wx:if="{{attachments.length}}" class="card card-pad mt-20">
+      <view class="bold mb-16">附件（{{attachments.length}}）</view>
+      <view
+        wx:for="{{attachments}}"
+        wx:key="url"
+        class="att"
+        data-url="{{item.url}}"
+        data-name="{{item.name}}"
+        bindtap="openAttachment"
+      >
+        <text class="att-ico">📎</text>
+        <text class="grow ellipsis">{{item.name}}</text>
+        <text class="cell-arrow">›</text>
+      </view>
+    </view>
+
+    <view class="btn btn-block mt-24" bindtap="copy">复制全文</view>
+  </block>
+
+</view>

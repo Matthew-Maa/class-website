@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>班级风采</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+ @media (max-width: 560px) { .gal-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; } }
+ .gal-item { position: relative; border-radius: var(--radius); overflow: hidden; aspect-ratio: 4/3; cursor: pointer; background: var(--surface-3); }
+ .gal-item img, .gal-item video { width: 100%; height: 100%; object-fit: cover; transition: transform .3s; }
+ .gal-item:hover img { transform: scale(1.06); }
+ .gal-item .cap { position: absolute; inset: auto 0 0 0; padding: 24px 12px 9px; color: #fff; background: rgba(0,0,0,.66); font-size: .85rem; font-weight: 600; }
+ .gal-item .type-ico { position: absolute; top: 9px; left: 9px; background: rgba(0,0,0,.55); color: #fff; padding: 2px 8px; border-radius: 2px; font-size: .75rem; }
+ .gal-item .admin-bar { position: absolute; top: 7px; right: 7px; display: flex; gap: 5px; opacity: 0; transition: opacity .15s; }
+ .gal-item:hover .admin-bar { opacity: 1; }
+ .detail-media { max-width: 100%; max-height: 62vh; margin: 0 auto; border-radius: 3px; }
+ .detail-nav { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div>
+ <h1>班级风采</h1>
+ </div>
+ <div class="btn-group" id="adminActions"></div>
+ </div>
+ <div class="filter-bar" id="galFilter"></div>
+ <div id="galWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+/** 相册缩略图：assets 下每张都有 -thumb.jpg，网格用它，点开大图再用原图（2026-11-19） */
+function thumbOf(url){return /\.(jpe?g|png|webp)$/i.test(url||'')?url.replace(/\.(jpe?g|png|webp)$/i,'-thumb.jpg'):url;}
+/*
+  2026-11-22 省流改造：视频卡片不再直接挂 video 标签指向整段文件。
+  原来写的是 preload="metadata"，本意是"只取首帧"，但浏览器在网格里遇到多个 video
+  仍会把整段文件拖下来 —— 实测相册页一次加载 10.94MB，其中 9.51MB 就是这 4 个视频
+  （3.68 + 2.41 + 2.26 + 1.16MB）。照片那边本来就是缩略图，没有浪费。
+
+  现在网格里一律用 <img src=封面>：有 cover 就用 cover，没有就退回 thumbOf。
+  视频只有点开大图才真正去请求。观感不变 —— 原来看到的也只是视频第一帧，
+  现在是专门截的封面，反而更清楚。改完相册页从 10.94MB 降到 1.4MB 左右。
+*/
+</script>
+<script>
+let ALL = []; // 全部素材
+let CUR = ''; // 当前分类
+let VIEW = []; // 当前显示的列表
+
+(async function () {
+ await initLayout('gallery', { requireAuth: false });
+ if (isAdmin()) {
+ $('#adminActions').innerHTML = `<button class="btn btn-primary" id="addBtn">＋ 添加图片 / 视频</button>`;
+ $('#addBtn').onclick = () => editItem(null);
+ }
+ await load();
+ const id = param('id');
+ if (id) { const it = ALL.find(x => String(x.id) === String(id)); if (it) showDetail(it); }
+})();
+
+async function load() {
+ $('#galWrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/gallery');
+ ALL = r.items || [];
+ if (!ALL.length) {
+ $('#galFilter').innerHTML = '';
+ $('#galWrap').innerHTML = emptyState('还没有风采内容，管理员可以添加哦');
+ return;
+ }
+ const cats = [...new Set(ALL.map(x => x.category || '班级活动'))];
+ const imgN = ALL.filter(x => x.type !== 'video').length;
+ const vidN = ALL.length - imgN;
+/* 2026-11-19：标题下不放小注释，原来写 #sub 的那行已去掉 */
+ $('#galFilter').innerHTML =
+ `<button class="chip ${!CUR ? 'on' : ''}" data-cat="">全部<span class="n">${ALL.length}</span></button>` +
+ cats.map(c => {
+ const n = ALL.filter(x => (x.category || '班级活动') === c).length;
+ return `<button class="chip ${CUR === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}<span class="n">${n}</span></button>`;
+ }).join('');
+ $$('#galFilter .chip').forEach(b => b.onclick = () => { CUR = b.dataset.cat; render(); });
+ render();
+ } catch (e) { $('#galWrap').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function render() {
+ VIEW = CUR ? ALL.filter(x => (x.category || '班级活动') === CUR) : ALL;
+ $$('#galFilter .chip').forEach(b => b.classList.toggle('on', b.dataset.cat === CUR));
+ if (!VIEW.length) { $('#galWrap').innerHTML = emptyState('该分类下暂无内容'); return; }
+ $('#galWrap').innerHTML = `<div class="gal-grid">${VIEW.map((it, i) => `
+ <div class="gal-item" data-i="${i}">
+ ${it.type === 'video'
+ ? `<img src="${esc(it.cover || thumbOf(it.url))}" alt="${esc(it.title)}" loading="lazy" decoding="async"><div class="type-ico">▶ 视频</div>`
+  : `<img src="${esc(it.cover || thumbOf(it.url))}" alt="${esc(it.title)}" loading="lazy" decoding="async">`}
+ <div class="cap">${esc(it.title)}</div>
+ ${isAdmin() ? `<div class="admin-bar">
+ <button class="btn btn-sm" data-edit="${it.id}">编辑</button>
+ <button class="btn btn-sm btn-danger" data-del="${it.id}">删除</button></div>` : ''}
+ </div>`).join('')}</div>`;
+ $$('.gal-item').forEach(n => n.addEventListener('click', e => {
+ if (e.target.closest('[data-edit]') || e.target.closest('[data-del]')) return;
+ showDetail(VIEW[+n.dataset.i]);
+ }));
+ $$('[data-edit]').forEach(b => b.onclick = e => { e.stopPropagation(); editItem(ALL.find(x => x.id == b.dataset.edit)); });
+ $$('[data-del]').forEach(b => b.onclick = async e => {
+ e.stopPropagation();
+ if (!await confirmDialog('确定删除这条风采吗？', { danger: true, okText: '删除' })) return;
+ await API.del('/gallery/' + b.dataset.del); toast('已删除', 'ok'); load();
+ });
+}
+
+function showDetail(it) {
+ let i = VIEW.indexOf(it);
+ const m = openModal(modalHtml({
+ title: esc(it.title), size: 'modal-lg',
+ body: `<div class="text-center" id="dMedia">
+ ${it.type === 'video' ? `<video class="detail-media" src="${esc(it.url)}" controls autoplay></video>`
+ : `<img class="detail-media" src="${esc(it.url)}" alt="">`}
+ </div>
+ <div class="mt-16">
+ <div class="flex gap-10 wrap mb-10">
+ <span class="tag">${esc(it.category || '班级活动')}</span>
+ <span class="muted small">${fmtFull(it.created_at)}</span>
+ ${it.uploader_name ? `<span class="muted small">上传：${esc(it.uploader_name)}</span>` : ''}
+ </div>
+ <div class="pre-wrap soft">${esc(it.description || '')}</div>
+ </div>
+ <div class="detail-nav">
+ <button class="btn btn-sm" id="dPrev">‹ 上一张</button>
+ <span class="muted small" id="dPos">${i + 1} / ${VIEW.length}</span>
+ <button class="btn btn-sm" id="dNext">下一张 ›</button>
+ </div>`,
+ foot: `<button class="btn" data-close>关闭</button>`
+ }));
+ const go = d => {
+ i = (i + d + VIEW.length) % VIEW.length;
+ const nx = VIEW[i];
+ $('#dMedia', m.el).innerHTML = nx.type === 'video'
+ ? `<video class="detail-media" src="${esc(nx.url)}" controls autoplay></video>`
+ : `<img class="detail-media" src="${esc(nx.url)}" alt="">`;
+ $('#dPos', m.el).textContent = `${i + 1} / ${VIEW.length}`;
+ $('.modal-head h3', m.el).textContent = nx.title;
+ };
+ $('#dPrev', m.el).onclick = () => go(-1);
+ $('#dNext', m.el).onclick = () => go(1);
+}
+
+function editItem(it) {
+ const isNew = !it;
+ const m = openModal(modalHtml({
+ title: isNew ? '添加风采' : '编辑风采',
+ body: `
+ <div class="form-row"><label class="field">标题 <span class="req">*</span></label>
+ <input class="input" id="f_title" value="${it ? esc(it.title) : ''}"></div>
+ <div class="form-row"><label class="field">分类</label>
+ <input class="input" id="f_cat" value="${it ? esc(it.category || '班级活动') : '班级活动'}"></div>
+ <div class="form-row"><label class="field">文件（图片或视频）<span class="req">*</span></label>
+ <input type="file" id="f_file" accept="image/*,video/*" class="input">
+ <div class="hint">选择后将自动上传；也可直接填写地址</div></div>
+ <div class="form-row"><label class="field">文件地址</label>
+ <input class="input" id="f_url" value="${it ? esc(it.url) : ''}" placeholder="/uploads/... 或 https://..."></div>
+ <div class="form-row"><label class="field">描述</label>
+ <textarea class="textarea" id="f_desc">${it ? esc(it.description || '') : ''}</textarea></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }));
+ let type = it ? it.type : 'image';
+ $('#f_file', m.el).addEventListener('change', async e => {
+ const file = e.target.files[0]; if (!file) return;
+ toast('上传中…');
+ try {
+ const r = await API.upload(file, 'gallery');
+ $('#f_url', m.el).value = r.url;
+ type = file.type.startsWith('video') ? 'video' : 'image';
+ toast('上传成功', 'ok');
+ } catch (err) { toast(err.message, 'err'); }
+ });
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ title: $('#f_title', m.el).value.trim(),
+ category: $('#f_cat', m.el).value.trim(),
+ url: $('#f_url', m.el).value.trim(),
+ description: $('#f_desc', m.el).value,
+ type
+ };
+ if (!body.title || !body.url) return toast('标题和文件不能为空', 'err');
+ try {
+ if (isNew) await API.post('/gallery', body); else await API.put('/gallery/' + it.id, body);
+ toast('已保存', 'ok'); m.close(); load();
+ } catch (err) { toast(err.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

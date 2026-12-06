@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>通知详情</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .deadline-tag { display: inline-flex; align-items: center; gap: 3px; padding: 3px 10px; border-radius: 2px; font-size: .85rem; font-weight: 600; }
+ .deadline-tag.dl-overdue { background: var(--danger-soft); color: var(--danger-ink); }
+ .deadline-tag.dl-urgent { background: var(--warn-soft); color: var(--warn-ink); }
+ .deadline-tag.dl-normal { background: var(--surface-3); color: var(--text-soft); }
+</style>
+</head>
+<body>
+<div class="container" style="max-width:860px">
+ <div class="mb-16"><a class="btn btn-sm" href="notices.html">← 返回通知列表</a></div>
+ <div id="wrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+/** 截止日期格式化 */
+function fmtDeadline(deadline) {
+ if (!deadline) return null;
+ const d = new Date(String(deadline).replace(' ', 'T'));
+ if (isNaN(d)) return null;
+ const now = new Date();
+ const diffMs = d.getTime() - now.getTime();
+ const diffDays = Math.floor(diffMs / 86400000);
+ const p = n => String(n).padStart(2, '0');
+ const dateStr = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+ if (diffMs < 0) return { text: `已过期 · ${dateStr}`, cls: 'dl-overdue' };
+ if (diffDays <= 1) return { text: `今天/明天截止 · ${dateStr}`, cls: 'dl-urgent' };
+ if (diffDays <= 3) return { text: `${diffDays} 天后截止 · ${dateStr}`, cls: 'dl-urgent' };
+ return { text: `截止 ${dateStr}`, cls: 'dl-normal' };
+}
+(async function () {
+ await initLayout('notices', { requireAuth: false });
+ const id = param('id');
+ if (!id) { $('#wrap').innerHTML = emptyState('未指定通知'); return; }
+ try {
+ const r = await API.get('/notices/' + id);
+ const n = r.item;
+ document.title = n.title;
+ const dl = n.deadline ? fmtDeadline(n.deadline) : null;
+ $('#wrap').innerHTML = `<article class="card">
+ <div class="card-body">
+ <h1 style="font-size:1.5rem">${n.is_headline ? '<span class="badge badge-accent">头条</span> ' : ''}${esc(n.title)}</h1>
+ <div class="muted small mb-10">${n.author_name ? esc(n.author_name) : '班委'} · ${fmtFull(n.created_at)}</div>
+ ${dl ? `<div class="mb-16"><span class="deadline-tag ${dl.cls}">${dl.text}</span></div>` : ''}
+ <div class="divider"></div>
+ <div class="pre-wrap" style="font-size:1rem;line-height:1.9">${esc(n.content || '（无正文）')}</div>
+ </div>
+ </article>`;
+ } catch (e) { $('#wrap').innerHTML = emptyState('通知不存在或已删除'); }
+})();
+</script>
+</body>
+</html>

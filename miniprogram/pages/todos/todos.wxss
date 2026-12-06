@@ -1,0 +1,95 @@
+/* ------------------------------ 代办 ------------------------------ */
+.todo-item {
+  padding: 26rpx 28rpx;
+  margin-bottom: 20rpx;
+}
+.check {
+  flex: none;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  border: 3rpx solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  color: #fff;
+  margin-right: 20rpx;
+}
+.check.on {
+  background: var(--success);
+  border-color: var(--success);
+}
+.td-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.td-title.done {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+.td-body {
+  margin-top: 16rpx;
+  padding-left: 68rpx;
+  font-size: 25rpx;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+/* ------------------------------ 报名 ------------------------------ */
+.sg-item { margin-bottom: 20rpx; }
+.sg-item:active { background: var(--card-2); }
+.sg-title { font-size: 30rpx; font-weight: 600; }
+
+/* ------------------------------ 弹层 ------------------------------ */
+.mask {
+  position: fixed;
+  left: 0; right: 0; top: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+}
+.sheet {
+  width: 100%;
+  max-height: 82vh;
+  background: var(--card);
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 20rpx 32rpx calc(40rpx + env(safe-area-inset-bottom));
+}
+.sheet-bar {
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  background: var(--line);
+  margin: 0 auto 24rpx;
+}
+.sheet-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  margin-bottom: 20rpx;
+}
+.sheet-row {
+  display: flex;
+  gap: 20rpx;
+  padding: 18rpx 0;
+  border-top: 2rpx solid var(--line-2);
+  font-size: 28rpx;
+}
+.sr-k {
+  flex: none;
+  width: 160rpx;
+  color: var(--text-3);
+}
+.entries {
+  max-height: 400rpx;
+  margin-top: 12rpx;
+}
+.entry-row {
+  display: flex;
+  align-items: center;
+  padding: 18rpx 0;
+  border-bottom: 2rpx solid var(--line-2);
+  font-size: 27rpx;
+}

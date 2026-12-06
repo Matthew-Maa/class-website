@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>班级论坛</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+</head>
+<body>
+<div class="container">
+ <div id="app"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let SECTIONS = [];
+(async function () {
+ await initLayout('forum', { requireAuth: true });
+ await loadSections();
+ const sid = param('section');
+ if (sid) renderPosts(sid); else renderSections();
+ window.addEventListener('popstate', () => location.reload());
+})();
+
+async function loadSections() {
+ const r = await API.get('/forum/sections');
+ SECTIONS = r.items || [];
+}
+
+/* --------------------------- 分区总览 --------------------------- */
+function renderSections() {
+ const subjects = SECTIONS.filter(s => s.kind === 'subject');
+ const permanent = SECTIONS.filter(s => s.kind !== 'subject');
+ const card = s => `
+ <div class="card card-hover section-card" data-sid="${s.id}" role="link" tabindex="0" aria-label="${esc(s.name)}">
+ <div class="section-icon" aria-hidden="true"></div>
+ <div style="flex:1;min-width:0">
+ <h3>${esc(s.name)} ${s.is_locked ? '<span class="badge">已锁定</span>' : ''}</h3>
+ <div class="meta ellipsis-2">${esc(s.description || '')}</div>
+ ${s.last_title ? `<div class="meta mt-10 truncate">最新：${esc(s.last_title)} · ${fmtTime(s.last_time)}</div>` : '<div class="meta mt-10">还没有帖子</div>'}
+ </div>
+ <div class="count"><b>${s.post_count || 0}</b>帖子</div>
+ ${isAdmin() ? `<button class="btn btn-sm" data-secedit="${s.id}">编辑</button>` : ''}
+ </div>`;
+
+ $('#app').innerHTML = `
+ <div class="page-head">
+ <div><h1>班级论坛</h1></div>
+ <div class="btn-group">
+ <button class="btn btn-primary" id="newPost">＋ 发新帖</button>
+ ${isAdmin() ? '<button class="btn" id="newSection">＋ 新建分区</button>' : ''}
+ </div>
+ </div>
+ <h2 class="mb-10" style="font-size:1.05rem">学科分区 <span class="muted small">本学期课程</span></h2>
+ <div class="grid grid-2 mb-16">${subjects.map(card).join('') || emptyState('暂无学科分区')}</div>
+ <h2 class="mb-10 mt-24" style="font-size:1.05rem"> 常驻分区</h2>
+ <div class="grid grid-2">${permanent.map(card).join('') || emptyState('暂无常驻分区')}</div>`;
+
+ $('#newPost').onclick = () => chooseSectionThenPost();
+ if ($('#newSection')) $('#newSection').onclick = () => editSection(null);
+ $$('.section-card').forEach(c => {
+ c.addEventListener('click', e => {
+ if (e.target.closest('[data-secedit]')) return;
+ location.href = 'forum.html?section=' + c.dataset.sid;
+ });
+ c.addEventListener('keydown', e => {
+ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); location.href = 'forum.html?section=' + c.dataset.sid; }
+ });
+ });
+ $$('[data-secedit]').forEach(b => b.addEventListener('click', e => {
+ e.preventDefault(); e.stopPropagation();
+ editSection(SECTIONS.find(x => x.id == b.dataset.secedit));
+ }));
+}
+
+/* --------------------------- 分区内帖子 --------------------------- */
+async function renderPosts(sid) {
+ const sec = SECTIONS.find(s => String(s.id) === String(sid));
+ $('#app').innerHTML = loadingState();
+ try {
+ const r = await API.get('/forum/sections/' + sid + '/posts');
+ const posts = r.items || [];
+ $('#app').innerHTML = `
+ <div class="mb-16"><a class="btn btn-sm" href="forum.html">← 全部分区</a></div>
+ <div class="page-head">
+ <div><h1>${sec ? esc(sec.name) : '分区'}</h1>
+ <div class="sub">${sec ? esc(sec.description || '') : ''}</div></div>
+ <button class="btn btn-primary" id="newPost">＋ 发帖</button>
+ </div>
+ <div class="card">${posts.length ? posts.map(p => `
+ <div class="post-item">
+ <div style="flex:1;min-width:0">
+ <a class="title" href="post.html?id=${p.id}">
+ ${p.is_pinned ? '<span class="pin-badge">置顶</span> ' : ''}${p.is_locked ? '【锁定】' : ''}${esc(p.title)}</a>
+ <div class="sub">
+ <span>${esc(p.author_name || '匿名')}</span>
+ <span>${fmtTime(p.created_at)}</span>
+ <span>浏览 ${p.views}</span>
+ <span>回复 ${p.reply_count}</span>
+ </div>
+ </div>
+ </div>`).join('') : emptyState('这个分区还没有帖子，来发第一帖吧！')}</div>`;
+ $('#newPost').onclick = () => newPost(sec ? sec.id : sid);
+ } catch (e) { $('#app').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+/* --------------------------- 发帖 --------------------------- */
+function chooseSectionThenPost() {
+ const m = openModal(modalHtml({
+ title: '选择要发帖的分区',
+ body: `<div class="grid gap-10">${SECTIONS.map(s =>
+ `<button class="btn btn-block" style="justify-content:flex-start" data-sid="${s.id}">${s.icon} ${esc(s.name)}</button>`).join('')}</div>`
+ }));
+ $$('[data-sid]', m.el).forEach(b => b.onclick = () => { m.close(); newPost(b.dataset.sid); });
+}
+
+function newPost(sid) {
+ let imgs = [];
+ const m = openModal(modalHtml({
+ title: '发表新帖',
+ body: `
+ <div class="form-row"><label class="field">分区</label>
+ <select class="select" id="p_sec">${SECTIONS.map(s =>
+ `<option value="${s.id}" ${String(s.id) === String(sid) ? 'selected' : ''}>${s.icon} ${esc(s.name)}</option>`).join('')}</select></div>
+ <div class="form-row"><label class="field">标题 <span class="req">*</span></label>
+ <input class="input" id="p_title" placeholder="一句话说清主题"></div>
+ <div class="form-row"><label class="field">内容</label>
+ <textarea class="textarea" id="p_content" style="min-height:160px" placeholder="支持换行"></textarea></div>
+ <div class="form-row"><label class="field">图片（最多 9 张，可以截图贴上来）</label>
+ <input type="file" id="p_files" accept="image/*" multiple>
+ <div class="hint">单张别超过 8MB。选完会自动上传，下面能看到缩略图。</div>
+ <div id="p_thumbs" class="flex gap-10 wrap mt-10"></div></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">发布</button>`
+ }));
+ $('#p_files', m.el).onchange = async (e) => {
+ const files = [...(e.target.files || [])].slice(0, 9 - imgs.length);
+ for (const f of files) {
+ if (f.size > 8 * 1024 * 1024) { toast(f.name + ' 太大了，超过 8MB', 'err'); continue; }
+ try {
+ const r = await API.upload(f, 'forum');
+ imgs.push(r.url);
+ } catch (err) { toast('上传失败：' + err.message, 'err'); }
+ }
+ renderThumbs();
+ e.target.value = '';
+ };
+ function renderThumbs() {
+ $('#p_thumbs', m.el).innerHTML = imgs.map((u, i) =>
+ `<span style="position:relative;display:inline-block">
+ <img src="${esc(u)}" style="width:64px;height:64px;object-fit:cover;border-radius: 3px">
+ <button type="button" data-rm="${i}" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;
+ border:0;background:#ef4444;color:#fff;font-size:12px;cursor:pointer">×</button>
+ </span>`).join('');
+ $$('[data-rm]', m.el).forEach(b => b.onclick = () => { imgs.splice(+b.dataset.rm, 1); renderThumbs(); });
+ }
+ $('#save', m.el).onclick = async () => {
+ const body = { section_id: $('#p_sec', m.el).value, title: $('#p_title', m.el).value.trim(),
+ content: $('#p_content', m.el).value, images: imgs };
+ if (!body.title) return toast('标题不能为空', 'err');
+ try {
+ const r = await API.post('/forum/posts', body);
+ toast('发布成功', 'ok'); m.close();
+ location.href = 'post.html?id=' + r.id;
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* --------------------------- 分区管理 --------------------------- */
+function editSection(s) {
+ const isNew = !s;
+ const m = openModal(modalHtml({
+ title: isNew ? '新建分区' : '编辑分区',
+ body: `
+ <div class="form-row"><label class="field">名称 <span class="req">*</span></label>
+ <input class="input" id="s_name" value="${s ? esc(s.name) : ''}"></div>
+ <div class="form-row"><label class="field">图标（emoji）</label>
+ <input class="input" id="s_icon" value="${s ? esc(s.icon) : '💬'}"></div>
+ <div class="form-row"><label class="field">说明</label>
+ <input class="input" id="s_desc" value="${s ? esc(s.description || '') : ''}"></div>
+ <div class="form-row"><label class="field">类型</label>
+ <select class="select" id="s_kind">
+ <option value="subject" ${s && s.kind === 'subject' ? 'selected' : ''}>学科分区</option>
+ <option value="permanent" ${s && s.kind === 'permanent' ? 'selected' : ''}>常驻分区</option>
+ </select></div>
+ <div class="form-row flex items-center gap-10">
+ <label class="flex items-center gap-6"><input type="checkbox" id="s_lock" ${s && s.is_locked ? 'checked' : ''}> 锁定（仅管理员可发帖）</label>
+ </div>`,
+ foot: `${isNew ? '' : '<button class="btn btn-danger" id="del" style="margin-right:auto">删除分区</button>'}
+ <button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }));
+ if (!isNew) $('#del', m.el).onclick = async () => {
+ if (!await confirmDialog('删除分区会同时删除其中所有帖子，确定吗？', { danger: true, okText: '删除' })) return;
+ try { await API.del('/forum/sections/' + s.id); toast('已删除', 'ok'); m.close(); location.href = 'forum.html'; }
+ catch (e) { toast(e.message, 'err'); }
+ };
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ name: $('#s_name', m.el).value.trim(), icon: $('#s_icon', m.el).value.trim(),
+ description: $('#s_desc', m.el).value.trim(), kind: $('#s_kind', m.el).value,
+ is_locked: $('#s_lock', m.el).checked ? 1 : 0
+ };
+ if (!body.name) return toast('名称不能为空', 'err');
+ try {
+ if (isNew) await API.post('/forum/sections', body); else await API.put('/forum/sections/' + s.id, body);
+ toast('已保存', 'ok'); m.close(); loadSections().then(() => param('section') ? renderPosts(param('section')) : renderSections());
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

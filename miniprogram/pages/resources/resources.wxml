@@ -1,0 +1,76 @@
+<view class="page">
+
+  <view wx:if="{{needLogin}}" class="card card-pad">
+    <view class="bold">需要登录</view>
+    <view class="muted small mt-12">学习资料仅对班级成员开放，请先登录。</view>
+    <view class="btn btn-primary btn-block mt-20" bindtap="goLogin">去登录</view>
+  </view>
+
+  <block wx:else>
+    <!-- 搜索 -->
+    <view class="search">
+      <text class="s-ico">🔍</text>
+      <input
+        class="s-input"
+        value="{{q}}"
+        placeholder="搜索资料标题 / 说明"
+        placeholder-class="ph"
+        confirm-type="search"
+        bindinput="onSearch"
+        bindconfirm="doSearch"
+      />
+      <text wx:if="{{q}}" class="s-clear" bindtap="clearSearch">✕</text>
+    </view>
+
+    <!-- 课程分类 -->
+    <scroll-view wx:if="{{courses.length}}" scroll-x class="cats" show-scrollbar="{{false}}">
+      <view class="cats-inner">
+        <view class="chip {{course===''?'on':''}}" data-c="" bindtap="pickCourse">全部</view>
+        <view
+          wx:for="{{courses}}"
+          wx:key="*this"
+          class="chip {{course===item?'on':''}}"
+          data-c="{{item}}"
+          bindtap="pickCourse"
+        >{{item}} <text wx:if="{{counts[item]}}" class="faint">{{counts[item]}}</text></view>
+      </view>
+    </scroll-view>
+
+    <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+    <view wx:elif="{{err}}" class="card card-pad mt-16">
+      <view class="bold danger">加载失败</view>
+      <view class="muted small mt-8">{{err}}</view>
+      <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+    </view>
+
+    <view wx:elif="{{!items.length}}" class="empty">
+      <view class="ico">📚</view>
+      没有找到资料
+    </view>
+
+    <block wx:else>
+      <view class="faint tiny mt-16 mb-12">共 {{items.length}} 份</view>
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="card res"
+        data-id="{{item.id}}"
+        data-title="{{item.title}}"
+        bindtap="download"
+      >
+        <view class="res-ext">{{item.ext || '文件'}}</view>
+        <view class="grow">
+          <view class="res-title clamp-2">{{item.title}}</view>
+          <view wx:if="{{item.desc}}" class="faint tiny mt-8 clamp-2">{{item.desc}}</view>
+          <view class="row gap-16 mt-8 faint tiny">
+            <text class="badge">{{item.course}}</text>
+            <text>{{item.size}}</text>
+            <text wx:if="{{item.downloads}}">{{item.downloads}} 次下载</text>
+          </view>
+        </view>
+      </view>
+    </block>
+  </block>
+
+</view>

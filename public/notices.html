@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>班级通知</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .deadline-tag { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 2px; font-size: .8rem; font-weight: 600; }
+ .deadline-tag.dl-overdue { background: var(--danger-soft); color: var(--danger-ink); }
+ .deadline-tag.dl-urgent { background: var(--warn-soft); color: var(--warn-ink); }
+ .deadline-tag.dl-normal { background: var(--surface-3); color: var(--text-soft); }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>班级通知</h1></div>
+ <div class="btn-group" id="adminActions"></div>
+ </div>
+ <div class="card" id="listWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let ITEMS = [];
+/** 截止日期格式化：返回 { icon, text, cls } 三种紧迫度 */
+function fmtDeadline(deadline) {
+ if (!deadline) return null;
+ const d = new Date(String(deadline).replace(' ', 'T'));
+ if (isNaN(d)) return null;
+ const now = new Date();
+ const diffMs = d.getTime() - now.getTime();
+ const diffDays = Math.floor(diffMs / 86400000);
+ const p = n => String(n).padStart(2, '0');
+ const dateStr = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+ if (diffMs < 0) return { text: `已过期 · ${dateStr}`, cls: 'dl-overdue' };
+ if (diffDays <= 1) return { text: `今天/明天截止 · ${dateStr}`, cls: 'dl-urgent' };
+ if (diffDays <= 3) return { text: `${diffDays} 天后截止 · ${dateStr}`, cls: 'dl-urgent' };
+ return { text: `截止 ${dateStr}`, cls: 'dl-normal' };
+}
+(async function () {
+ await initLayout('notices', { requireAuth: false });
+ if (isAdmin()) {
+ $('#adminActions').innerHTML = `<button class="btn btn-primary" id="addBtn">＋ 发布通知</button>
+ <button class="btn" id="tplBtn">定期通知</button>`;
+ $('#addBtn').onclick = () => editNotice(null);
+ $('#tplBtn').onclick = tplPanel;
+ }
+ load();
+})();
+
+async function load() {
+ $('#listWrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/notices');
+ ITEMS = r.items || [];
+ if (!ITEMS.length) { $('#listWrap').innerHTML = emptyState('暂无通知'); return; }
+ // 父通知下面缩进显示子通知，看板类的通知一眼能看出归属
+ $('#listWrap').innerHTML = ITEMS.map(n => {
+ const dl = n.deadline ? fmtDeadline(n.deadline) : null;
+ const kids = (n.children || []).map(c => {
+ const cdl = c.deadline ? fmtDeadline(c.deadline) : null;
+ return `<div class="post-item" style="padding-left:26px;border-left:3px solid var(--primary);margin-top:6px">
+ <div style="flex:1;min-width:0">
+ <a class="title" href="notice.html?id=${c.id}" style="font-size:14px">↳ ${esc(c.title)}</a>
+ <div class="sub"><span>${c.author_name ? esc(c.author_name) : '班委'}</span>
+ <span>${fmtFull(c.created_at)}</span>
+ ${cdl ? `<span class="deadline-tag ${cdl.cls}">${cdl.text}</span>` : ''}</div>
+ </div>
+ ${isAdmin() ? `<div class="comment-actions" style="opacity:1">
+ <button class="btn btn-sm" data-edit="${c.id}">编辑</button>
+ <button class="btn btn-sm btn-danger" data-del="${c.id}">删除</button></div>` : ''}
+ </div>`;
+ }).join('');
+ return `
+ <div class="post-item">
+ <div style="flex:1;min-width:0">
+ <a class="title" href="notice.html?id=${n.id}">
+ ${n.is_headline ? '<span class="pin-badge">[头条]</span> ' : ''}${esc(n.title)}
+ ${Number(n.child_count) ? `<span class="badge badge-primary" style="margin-left:6px">${n.child_count} 条子通知</span>` : ''}</a>
+ <div class="sub">
+ <span>${n.author_name ? esc(n.author_name) : '班委'}</span>
+ <span>${fmtFull(n.created_at)}</span>
+ ${dl ? `<span class="deadline-tag ${dl.cls}">${dl.text}</span>` : ''}
+ ${Number(n.template_id) ? '<span class="badge">定期</span>' : ''}
+ </div>
+ </div>
+ ${isAdmin() ? `<div class="comment-actions" style="opacity:1">
+ <button class="btn btn-sm" data-child="${n.id}">＋子通知</button>
+ <button class="btn btn-sm" data-edit="${n.id}">编辑</button>
+ <button class="btn btn-sm btn-danger" data-del="${n.id}">删除</button></div>` : ''}
+ </div>${kids}`; }).join('');
+ const all = ITEMS.concat(...ITEMS.map(x => x.children || []));
+ $$('[data-edit]').forEach(b => b.onclick = () => editNotice(all.find(x => x.id == b.dataset.edit)));
+ $$('[data-child]').forEach(b => b.onclick = () => editNotice(null, +b.dataset.child));
+ $$('[data-del]').forEach(b => b.onclick = async () => {
+ const hasKids = ITEMS.some(x => x.id == b.dataset.del && Number(x.child_count) > 0);
+ const msg = hasKids ? '这条通知下面还有子通知，删除会一起删掉。确定？' : '确定删除该通知？';
+ if (!await confirmDialog(msg, { danger: true, okText: '删除' })) return;
+ await API.del('/notices/' + b.dataset.del); toast('已删除', 'ok'); load();
+ });
+ } catch (e) { $('#listWrap').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+/* ---------------- 定期通知（每周团学看板那种） ---------------- */
+async function tplPanel() {
+ let data = { items: [] };
+ try { data = await API.get('/notices/templates/list'); } catch (e) { return toast(e.message, 'err'); }
+ const WD = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+ const m = openModal(modalHtml({
+ title: '定期通知（到点自动发）', size: 'modal-lg',
+ body: `
+ <div class="hint mb-10">适合「每周团学看板」这种固定节奏的通知。到点第一次有人打开网站时自动生成一条，
+ <b>同一天同一模板只会生成一次</b>；电脑关机那几天不会补一堆。</div>
+ <div class="table-wrap" style="max-height:34vh;overflow:auto">
+ <table class="tbl"><thead><tr><th>标题</th><th>频率</th><th>状态</th><th>上次生成</th><th></th></tr></thead>
+ <tbody>${(data.items || []).map(t => `<tr>
+ <td>${esc(t.title)}</td><td>${esc(t.when_label)}</td>
+ <td>${Number(t.enabled) ? '<span class="badge badge-primary">开着</span>' : '<span class="badge">已关</span>'}</td>
+ <td class="muted small">${esc(t.last_run || '还没发过')}</td>
+ <td class="nowrap">
+ <button class="btn btn-sm" data-run="${t.id}">立刻补一期</button>
+ <button class="btn btn-sm" data-toggle="${t.id}" data-en="${Number(t.enabled)}">${Number(t.enabled) ? '关掉' : '打开'}</button>
+ <button class="btn btn-sm btn-danger" data-dtpl="${t.id}">删</button>
+ </td></tr>`).join('') || '<tr><td colspan="5" class="muted">还没有模板</td></tr>'}</tbody></table>
+ </div>
+ <h4 style="margin:16px 0 8px">新建模板</h4>
+ <div class="form-row"><label class="field">标题</label>
+ <input class="input" id="t_title" placeholder="本周团学看板 {date}">
+ <div class="hint">写 <code class="inline">{date}</code> 会自动替换成当天日期。</div></div>
+ <div class="form-row"><label class="field">内容</label>
+ <textarea class="textarea" id="t_content" style="min-height:100px" placeholder="固定要说的那段话"></textarea></div>
+ <div class="grid grid-3" style="gap:8px">
+ <select class="select" id="t_kind"><option value="weekly">每周</option><option value="biweekly">每两周</option><option value="monthly">每月</option></select>
+ <select class="select" id="t_wd">${WD.slice(1).map((w, i) => `<option value="${i + 1}" ${i + 4 === 5 ? 'selected' : ''}>${w}</option>`).join('')}</select>
+ <input class="input" type="number" id="t_hour" min="0" max="23" value="9" placeholder="几点">
+ </div>
+ <button class="btn btn-primary mt-10" id="addTpl">建模板</button>`,
+ foot: `<button class="btn" data-close>关闭</button>`
+ }));
+ $$('[data-run]', m.el).forEach(b => b.onclick = async () => {
+ try { await API.post('/notices/templates/' + b.dataset.run + '/run'); toast('已补发一期', 'ok'); m.close(); load(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ $$('[data-toggle]', m.el).forEach(b => b.onclick = async () => {
+ try { await API.put('/notices/templates/' + b.dataset.toggle, { enabled: b.dataset.en === '1' ? 0 : 1 }); m.close(); tplPanel(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ $$('[data-dtpl]', m.el).forEach(b => b.onclick = async () => {
+ if (!confirm('删掉这个模板？已经发出去的通知不受影响。')) return;
+ try { await API.del('/notices/templates/' + b.dataset.dtpl); m.close(); tplPanel(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ $('#addTpl', m.el).onclick = async () => {
+ try {
+ await API.post('/notices/templates', {
+ title: $('#t_title', m.el).value.trim(),
+ content: $('#t_content', m.el).value,
+ repeat_kind: $('#t_kind', m.el).value,
+ weekday: Number($('#t_wd', m.el).value) || 5,
+ hour: Number($('#t_hour', m.el).value) || 9
+ });
+ toast('模板建好了', 'ok'); m.close(); tplPanel();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function editNotice(n, parentId) {
+ const isNew = !n;
+ const parent = parentId ? ITEMS.find(x => x.id == parentId) : null;
+ const m = openModal(modalHtml({
+ title: isNew ? (parent ? '在「' + parent.title + '」下发子通知' : '发布通知') : '编辑通知',
+ body: `
+ ${parent ? `<div class="hint mb-10">这条会挂在「${esc(parent.title)}」下面，单独有标题和截止日期，首页照样能看到。</div>` : ''}
+ <div class="form-row"><label class="field">标题 <span class="req">*</span></label>
+ <input class="input" id="n_title" value="${n ? esc(n.title) : ''}"></div>
+ <div class="form-row"><label class="field">内容</label>
+ <textarea class="textarea" id="n_content" style="min-height:180px">${n ? esc(n.content || '') : ''}</textarea></div>
+ <div class="form-row flex items-center gap-10">
+ <label class="flex items-center gap-6"><input type="checkbox" id="n_head" ${!n || n.is_headline ? 'checked' : ''}> 在首页头条滚动</label>
+ </div>
+ <div class="form-row"><label class="field">置顶优先级（数字越大越靠前）</label>
+ <input class="input" type="number" id="n_pri" value="${n ? n.priority : 0}"></div>
+ <div class="form-row"><label class="field">截止日期（选填）</label>
+ <input class="input" type="datetime-local" id="n_deadline" value="${n && n.deadline ? esc(n.deadline.replace(' ', 'T').slice(0,16)) : ''}">
+ <div class="hint">有截止时间的通知会在首页和通知页<b>高亮显示</b>（快到期橙色、已过期红色）。留空 = 无截止日期。</div></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">${isNew ? '发布' : '保存'}</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ title: $('#n_title', m.el).value.trim(),
+ content: $('#n_content', m.el).value,
+ is_headline: $('#n_head', m.el).checked ? 1 : 0,
+ priority: Number($('#n_pri', m.el).value) || 0,
+ deadline: ($('#n_deadline', m.el).value || '').replace('T', ' ')
+ };
+ if (isNew && parent) body.parent_id = parent.id;
+ if (!body.title) return toast('标题不能为空', 'err');
+ try {
+ if (isNew) await API.post('/notices', body); else await API.put('/notices/' + n.id, body);
+ toast('已保存', 'ok'); m.close(); load();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

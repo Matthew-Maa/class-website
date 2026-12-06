@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>考试周打卡</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ /* ---------- 骰子寄语 ---------- */
+ .dice-card { display: flex; gap: 16px; align-items: center; }
+ .dice-face {
+ width: 62px; height: 62px; flex: none; border-radius: 3px; display: grid; place-items: center;
+ font-size: 2rem; background: var(--primary-soft); border: 1px solid var(--primary);
+ }
+ .dice-face.shake { animation: diceShake .5s ease; }
+ @keyframes diceShake {
+ 0%, 100% { transform: rotate(0); }
+ 25% { transform: rotate(-12deg) scale(1.06); }
+ 50% { transform: rotate(10deg) scale(1.06); }
+ 75% { transform: rotate(-6deg); }
+ }
+ .dice-text { flex: 1; min-width: 0; font-size: .98rem; line-height: 1.6; }
+
+ /* ---------- 打卡 ---------- */
+ .ck-row {
+ display: flex; gap: 12px; align-items: center; padding: 11px 16px;
+ border-bottom: 1px solid var(--border);
+ }
+ .ck-row:last-child { border-bottom: none; }
+ .ck-goal { flex: 1; min-width: 0; }
+ .ck-goal .g { font-weight: 600; }
+ .ck-goal .m { font-size: .8rem; color: var(--muted); margin-top: 2px; display: flex; gap: 10px; flex-wrap: wrap; }
+ .ck-done .g { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+ .ck-tick {
+ width: 34px; height: 34px; flex: none; border-radius: 50%; border: 1.5px solid var(--border);
+ background: var(--card); cursor: pointer; font-size: 16px; display: grid; place-items: center; padding: 0;
+ }
+ .ck-tick.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+ .ck-tick:disabled { cursor: default; opacity: .6; }
+
+ /* ---------- 鼓励墙 ---------- */
+ .cheer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; }
+ .cheer-item {
+ padding: 16px 16px 12px; border-radius: 3px; background: var(--surface-2);
+ border: 1px solid var(--border); position: relative; line-height: 1.7; font-size: .95rem;
+ }
+ .cheer-item::before { content: '“'; position: absolute; top: 2px; left: 10px; font-size: 1.8rem; color: var(--primary); opacity: .35; }
+ .cheer-item .cfoot { margin-top: 10px; font-size: .76rem; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+ .cheer-item .del { margin-left: auto; }
+
+ /* ---------- 统计条（.stat-box 是全局样式，这里给它一个横排容器） ---------- */
+ .tb-stats { display: flex; gap: 10px; flex-wrap: wrap; }
+ .tb-stats .stat-box { flex: 1; min-width: 84px; padding: 10px 12px; }
+
+ @media (max-width: 560px) {
+ .dice-face { width: 52px; height: 52px; font-size: 1.7rem; }
+ .ck-row { flex-wrap: wrap; }
+ .cheer-grid { grid-template-columns: 1fr; }
+ }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div>
+ <h1>考试周互助打卡</h1>
+ </div>
+ <div class="btn-group" id="headActions"></div>
+ </div>
+
+ <section class="card card-pad mb-16 dice-card">
+ <div class="dice-face" id="dice">🎲</div>
+ <div class="dice-text" id="diceText">加载中…</div>
+ <button class="btn btn-sm" id="reroll" title="换一句">摇一摇</button>
+ </section>
+
+ <div class="card card-pad mb-16" id="statCard" style="display:none"></div>
+
+ <div class="tabs">
+ <button class="tab on" data-tab="checkin">打卡</button>
+ <button class="tab" data-tab="help">互助角</button>
+ <button class="tab" data-tab="cheer">鼓励墙</button>
+ </div>
+
+ <div id="view"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+/* =====================================================================
+ 考试周互助打卡（WB06）
+ 三 Tab：打卡 / 互助角 / 鼓励墙。不做排行榜、鼓励墙不做回复。
+ ===================================================================== */
+let TAB = param('tab') || 'checkin';
+let OV = null;
+let DAY = ''; // 当前查看的打卡日期
+let HELP_KIND = param('kind') || '';
+
+const KIND_LABEL = { have: ['我有', 'badge-success'], need: ['我求', 'badge-warn'] };
+
+(async function () {
+ await initLayout('exam', { requireAuth: true });
+ $$('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+ $('#reroll').onclick = reroll;
+ await loadOverview();
+ switchTab(TAB);
+})();
+
+function switchTab(t) {
+ TAB = t;
+ $$('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+ history.replaceState(null, '', 'exam.html?tab=' + t);
+ if (t === 'checkin') renderCheckins();
+ else if (t === 'help') renderHelps();
+ else renderCheers();
+}
+
+/* ============================ 概览 ============================ */
+async function loadOverview() {
+ try {
+ OV = await API.get('/exam/overview');
+ DAY = DAY || OV.day;
+ renderDice(OV.tip);
+ renderStats();
+ renderHeadActions();
+ } catch (e) { toast(e.message, 'err'); }
+}
+
+function renderDice(tip) {
+ $('#diceText').innerHTML = esc(tip);
+}
+async function reroll() {
+ const d = $('#dice');
+ d.classList.remove('shake'); void d.offsetWidth; d.classList.add('shake');
+ const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+ let i = 0;
+ const timer = setInterval(() => { d.textContent = faces[i++ % 6]; }, 70);
+ setTimeout(async () => {
+ clearInterval(timer);
+ d.textContent = '🎲';
+ try { const r = await API.get('/exam/overview'); renderDice(r.tip); } catch (e) {}
+ }, 560);
+}
+
+function renderStats() {
+ const s = OV.stats || {};
+ $('#statCard').style.display = '';
+ $('#statCard').innerHTML = `
+ <div class="tb-stats" style="margin-left:0">
+ <div class="stat-box"><b>${s.todayUsers || 0}</b><span>今日打卡人数</span></div>
+ <div class="stat-box"><b>${s.todayCheckins || 0}</b><span>今日打卡条数</span></div>
+ <div class="stat-box"><b>${s.helps || 0}</b><span>互助条目</span></div>
+ <div class="stat-box"><b>${s.cheers || 0}</b><span>鼓励留言</span></div>
+ </div>
+ <div class="muted small mt-10">
+ ${OV.archived ? '本期已封存，只能查看。' : '只显示参与人数，<b>不做排名</b>——考的是自己，不是别人。'}
+ ${OV.meta && OV.meta.exam_start ? ` · 考期：${esc(OV.meta.exam_start)} ～ ${esc(OV.meta.exam_end || '待定')}` : ''}
+ </div>`;
+}
+
+function renderHeadActions() {
+ if (!isAdmin()) { $('#headActions').innerHTML = ''; return; }
+ $('#headActions').innerHTML = `
+ <button class="btn" id="setPeriod">设置考期</button>
+ <button class="btn" id="exportBtn">导出存档</button>
+ <button class="btn ${OV.archived ? '' : 'btn-danger'}" id="archiveBtn">${OV.archived ? '解封' : '封存考期'}</button>`;
+ $('#setPeriod').onclick = setPeriod;
+ $('#exportBtn').onclick = () => { location.href = '/api/exam/export'; };
+ $('#archiveBtn').onclick = async () => {
+ const to = !OV.archived;
+ if (to && !await confirmDialog('封存后同学将不能再打卡 / 发互助 / 留言（仍可查看）。确定封存？', { okText: '封存', danger: true })) return;
+ try { await API.post('/exam/archive', { archived: to }); toast(to ? '已封存' : '已解封', 'ok'); await loadOverview(); switchTab(TAB); }
+ catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function setPeriod() {
+ const meta = OV.meta || {};
+ const m = openModal(modalHtml({
+ title: '设置考期',
+ body: `
+ <div class="form-row"><label class="bold">开始日期</label>
+ <input class="input" type="date" id="__s" value="${esc(meta.exam_start || '')}"></div>
+ <div class="form-row mb-0"><label class="bold">结束日期</label>
+ <input class="input" type="date" id="__e" value="${esc(meta.exam_end || '')}">
+ <div class="hint">结束日期只用于展示与导出存档，不影响打卡。</div></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="__ok">保存</button>`
+ }));
+ $('#__ok', m.el).onclick = async () => {
+ try {
+ await API.post('/exam/period', { start: $('#__s', m.el).value, end: $('#__e', m.el).value });
+ toast('已保存', 'ok'); m.close(); await loadOverview(); switchTab(TAB);
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* ============================ 打卡 ============================ */
+async function renderCheckins() {
+ $('#view').innerHTML = loadingState();
+ const archived = OV && OV.archived;
+ $('#headActions').innerHTML = isAdmin()
+ ? `<button class="btn" id="setPeriod">设置考期</button>
+ <button class="btn" id="exportBtn">导出存档</button>
+ <button class="btn ${archived ? '' : 'btn-danger'}" id="archiveBtn">${archived ? '解封' : '封存考期'}</button>`
+ : '';
+ if (isAdmin()) { $('#setPeriod').onclick = setPeriod; $('#exportBtn').onclick = () => { location.href = '/api/exam/export'; };
+ $('#archiveBtn').onclick = async () => { const to = !archived;
+ if (to && !await confirmDialog('封存后同学将不能再打卡，确定？', { okText: '封存', danger: true })) return;
+ try { await API.post('/exam/archive', { archived: to }); toast(to ? '已封存' : '已解封', 'ok'); await loadOverview(); renderCheckins(); } catch (e) { toast(e.message, 'err'); } }; }
+
+ try {
+ const r = await API.get('/exam/checkins' + (DAY ? '?day=' + DAY : ''));
+ const items = r.items || [];
+ const mine = r.mine || [];
+ const isToday = r.day === (OV ? OV.day : r.day);
+
+ const mineBlock = `
+ <div class="card card-pad mb-16">
+ <div class="flex items-center gap-10 wrap">
+ <b>我今天的打卡</b>
+ <span class="badge badge-primary">连续 ${(OV && OV.mine && OV.mine.streak) || 0} 天</span>
+ <span style="flex:1"></span>
+ ${archived ? '<span class="muted small">已封存</span>' : '<button class="btn btn-primary btn-sm" id="addCk">＋ 打卡</button>'}
+ </div>
+ ${mine.length ? `<div class="mt-10">${mine.map(k => `
+ <div class="ck-row ${k.done ? 'ck-done' : ''}" style="padding-left:0;padding-right:0">
+ <button class="ck-tick ${k.done ? 'on' : ''}" data-tick="${k.id}" ${archived ? 'disabled' : ''}>${k.done ? '✓' : ''}</button>
+ <div class="ck-goal">
+ <div class="g">${esc(k.goal)}</div>
+ <div class="m"><span class="tag">${esc(k.subject)}</span>${k.done ? '<span>已完成</span>' : '<span>点左边圆圈标记完成</span>'}</div>
+ </div>
+ ${archived ? '' : `<button class="btn btn-sm btn-danger" data-delck="${k.id}">撤销</button>`}
+ </div>`).join('')}</div>`
+ : '<div class="muted small mt-10">今天还没打卡 —— 写一句今日目标，就一小步。</div>'}
+ </div>`;
+
+ const listBlock = `
+ <div class="card">
+ <div class="flex items-center gap-10 wrap" style="padding:14px 16px;border-bottom:1px solid var(--border)">
+ <b>${isToday ? '今天' : esc(r.day)} 的打卡墙</b>
+ <span class="badge">${r.users} 人打卡 · ${r.done} 条已完成</span>
+ <span style="flex:1"></span>
+ <input class="input" type="date" id="dayPick" value="${esc(r.day)}" style="max-width:170px">
+ </div>
+ ${items.length ? items.map(k => `
+ <div class="ck-row ${k.done ? 'ck-done' : ''}">
+ <div class="initial-mark">${esc((k.user_name || '?').slice(0, 1))}</div>
+ <div class="ck-goal">
+ <div class="g">${esc(k.goal)}</div>
+ <div class="m"><span>${esc(k.user_name || '同学')}</span><span class="tag">${esc(k.subject)}</span>${k.done ? '<span>已完成</span>' : ''}</div>
+ </div>
+ </div>`).join('')
+ : emptyState('这一天还没有人打卡')}
+ </div>`;
+
+ $('#view').innerHTML = mineBlock + listBlock;
+ $('#dayPick').onchange = e => { DAY = e.target.value; renderCheckins(); };
+ if ($('#addCk')) $('#addCk').onclick = addCheckin;
+ $$('[data-tick]').forEach(b => b.onclick = async () => {
+ try { await API.put('/exam/checkins/' + b.dataset.tick + '/done', {}); await loadOverview(); renderCheckins(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ $$('[data-delck]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('撤销这条打卡？', { danger: true, okText: '撤销' })) return;
+ try { await API.del('/exam/checkins/' + b.dataset.delck); await loadOverview(); renderCheckins(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function addCheckin() {
+ const subs = (OV && OV.subjects) || ['其他'];
+ const m = openModal(modalHtml({
+ title: '今日打卡',
+ body: `
+ <div class="form-row"><label class="bold">复习科目</label>
+ <select class="select" id="__sub">${subs.map(s => `<option>${esc(s)}</option>`).join('')}</select></div>
+ <div class="form-row mb-0"><label class="bold">今日目标 *</label>
+ <input class="input" id="__goal" maxlength="120" placeholder="一句话就行，比如：把力学第四章的例题过一遍">
+ <div class="hint">写具体一点，晚上回来好勾掉。</div></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="__ok">打卡</button>`
+ }));
+ $('#__goal', m.el).focus();
+ $('#__ok', m.el).onclick = async () => {
+ const goal = $('#__goal', m.el).value.trim();
+ if (!goal) return toast('写一句今日目标吧', 'err');
+ try {
+ await API.post('/exam/checkins', { subject: $('#__sub', m.el).value, goal });
+ toast('打卡成功，加油！', 'ok'); m.close(); await loadOverview(); renderCheckins();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* ============================ 互助角 ============================ */
+async function renderHelps() {
+ $('#view').innerHTML = loadingState();
+ const archived = OV && OV.archived;
+ $('#headActions').innerHTML = archived ? '' : '<button class="btn btn-primary" id="newHelp">＋ 发布</button>';
+ if ($('#newHelp')) $('#newHelp').onclick = () => editHelp();
+
+ try {
+ const r = await API.get('/exam/helps' + (HELP_KIND ? '?kind=' + HELP_KIND : ''));
+ const items = r.items || [];
+ const chips = [['', '全部'], ['need', '我求'], ['have', '我有']]
+ .map(([k, t]) => `<button class="chip ${HELP_KIND === k ? 'on' : ''}" data-hk="${k}">${t}</button>`).join('');
+ const head = `<div class="page-head" style="margin-bottom:12px">
+ <div class="btn-group">${chips}</div>
+ <div class="muted small">共 ${items.length} 条 · 资料互通，别一个人死磕</div>
+ </div>`;
+ const body = items.length
+ ? `<div class="grid grid-2">${items.map(helpCard).join('')}</div>`
+ : emptyState('还没有互助条目 —— 缺什么、有什么，发一条试试');
+ $('#view').innerHTML = head + body;
+
+ $$('[data-hk]').forEach(b => b.onclick = () => { HELP_KIND = b.dataset.hk; renderHelps(); });
+ $$('[data-hdel]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除这条？', { danger: true, okText: '删除' })) return;
+ try { await API.del('/exam/helps/' + b.dataset.hdel); toast('已删除', 'ok'); await loadOverview(); renderHelps(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function helpCard(h) {
+ const [label, cls] = KIND_LABEL[h.kind] || ['互助', 'badge'];
+ const canDel = isAdmin() || (ME && ME.id === h.author_id);
+ return `<div class="card card-pad">
+ <div class="flex items-center gap-10">
+ <span class="badge ${cls}">${label}</span>
+ <span class="tag">${esc(h.subject)}</span>
+ <span style="flex:1"></span>
+ ${canDel ? `<button class="btn btn-sm btn-danger" data-hdel="${h.id}">删除</button>` : ''}
+ </div>
+ <div class="bold mt-10">${esc(h.title)}</div>
+ ${h.content ? `<div class="muted small mt-10" style="line-height:1.7">${esc(h.content)}</div>` : ''}
+ <div class="muted small mt-10">${esc(h.author_name || '同学')} · ${fmtTime(h.created_at)}</div>
+ </div>`;
+}
+
+function editHelp() {
+ const subs = (OV && OV.subjects) || ['其他'];
+ const m = openModal(modalHtml({
+ title: '发布互助',
+ body: `
+ <div class="form-row"><label class="bold">类型</label>
+ <select class="select" id="__k">
+ <option value="need"> 我求（想找资料 / 想问问题）</option>
+ <option value="have"> 我有（可以分享 / 可以答疑）</option>
+ </select></div>
+ <div class="form-row"><label class="bold">科目</label>
+ <select class="select" id="__s">${subs.map(s => `<option>${esc(s)}</option>`).join('')}</select></div>
+ <div class="form-row"><label class="bold">标题 *</label>
+ <input class="input" id="__t" maxlength="80" placeholder="比如：求数分 B1 去年期中真题"></div>
+ <div class="form-row mb-0"><label class="bold">说明</label>
+ <textarea class="textarea" id="__c" rows="3" maxlength="1000" placeholder="补充一句：想要什么 / 你能提供什么、怎么联系你"></textarea></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="__ok">发布</button>`
+ }));
+ $('#__ok', m.el).onclick = async () => {
+ const title = $('#__t', m.el).value.trim();
+ if (!title) return toast('标题不能为空', 'err');
+ try {
+ await API.post('/exam/helps', { kind: $('#__k', m.el).value, subject: $('#__s', m.el).value, title, content: $('#__c', m.el).value.trim() });
+ toast('已发布', 'ok'); m.close(); await loadOverview(); renderHelps();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+/* ============================ 鼓励墙 ============================ */
+async function renderCheers() {
+ $('#view').innerHTML = loadingState();
+ const archived = OV && OV.archived;
+ $('#headActions').innerHTML = '';
+ try {
+ const r = await API.get('/exam/cheers');
+ const items = r.items || [];
+ const box = archived ? '<div class="muted small">本期已封存，留言墙已锁定。</div>' : `
+ <div class="card card-pad mb-16">
+ <div class="flex gap-10 wrap items-center">
+ <input class="input" id="cheerInput" maxlength="100" placeholder="给还在熬的同学留一句话（匿名）…" style="flex:1;min-width:200px">
+ <button class="btn btn-primary" id="cheerSend">发送</button>
+ </div>
+ <div class="hint mt-10">匿名显示，不会出现你的名字；但为了防恶意，后台会留记录（仅班委可见）。<b>不能回复</b>，想说的话就写在这一条里。</div>
+ </div>`;
+ $('#view').innerHTML = box + (items.length
+ ? `<div class="cheer-grid">${items.map(cheerItem).join('')}</div>`
+ : emptyState('还没有留言 —— 第一个来打气吧'));
+
+ if ($('#cheerSend')) {
+ const send = async () => {
+ const v = $('#cheerInput').value.trim();
+ if (!v) return toast('写一句话吧', 'err');
+ try { await API.post('/exam/cheers', { content: v }); $('#cheerInput').value = ''; toast('已贴上墙', 'ok'); await loadOverview(); renderCheers(); }
+ catch (e) { toast(e.message, 'err'); }
+ };
+ $('#cheerSend').onclick = send;
+ $('#cheerInput').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+ }
+ $$('[data-cdel]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删掉这条留言？', { danger: true, okText: '删除' })) return;
+ try { await API.del('/exam/cheers/' + b.dataset.cdel); toast('已删除', 'ok'); await loadOverview(); renderCheers(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function cheerItem(c) {
+ return `<div class="cheer-item">
+ ${esc(c.content)}
+ <div class="cfoot">
+ <span>— 一位同学</span>
+ <span>${fmtTime(c.created_at)}</span>
+ ${c.mine ? `<button class="btn btn-sm btn-danger del" data-cdel="${c.id}">删</button>` : ''}
+ </div>
+ </div>`;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+.post-row {
+  padding: 26rpx 28rpx;
+  margin-bottom: 20rpx;
+}
+.post-row:active { background: var(--card-2); }
+.pr-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}

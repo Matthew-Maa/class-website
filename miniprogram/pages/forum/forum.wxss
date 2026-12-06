@@ -1,0 +1,35 @@
+.sec {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+}
+.sec:active { background: var(--card-2); }
+.sec-ico {
+  flex: none;
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 24rpx;
+  background: var(--primary-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 42rpx;
+}
+.sec-name {
+  font-size: 30rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+}
+.ml-8 { margin-left: 8rpx; }
+.sec-right {
+  flex: none;
+  text-align: right;
+}
+.sec-count {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--primary);
+}

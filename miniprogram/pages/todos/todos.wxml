@@ -1,0 +1,117 @@
+<view class="page">
+
+  <view wx:if="{{needLogin}}" class="card card-pad">
+    <view class="bold">需要登录</view>
+    <view class="muted small mt-12">代办与报名仅对班级成员开放，请先登录。</view>
+    <view class="btn btn-primary btn-block mt-20" bindtap="goLogin">去登录</view>
+  </view>
+
+  <block wx:else>
+    <!-- 切换 -->
+    <view class="seg mb-20">
+      <view class="seg-item {{tab==='todo'?'on':''}}" data-t="todo" bindtap="switchTab">代办（{{todos.length}}）</view>
+      <view class="seg-item {{tab==='signup'?'on':''}}" data-t="signup" bindtap="switchTab">报名（{{signups.length}}）</view>
+    </view>
+
+    <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+    <view wx:elif="{{err}}" class="card card-pad">
+      <view class="bold danger">加载失败</view>
+      <view class="muted small mt-8">{{err}}</view>
+      <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+    </view>
+
+    <!-- ==================== 代办 ==================== -->
+    <block wx:elif="{{tab==='todo'}}">
+      <view wx:if="{{!todos.length}}" class="empty">
+        <view class="ico">✅</view>
+        暂无待办事项
+      </view>
+      <view wx:for="{{todos}}" wx:key="id" class="card todo-item">
+        <!-- 管理员视角：没有个人完成态，展示完成进度 -->
+        <block wx:if="{{item.adminView}}">
+          <view class="row" catchtap="showTodo" data-id="{{item.id}}">
+            <view class="grow">
+              <view class="td-title">{{item.title}}</view>
+              <view class="row gap-12 mt-8">
+                <text wx:if="{{item.category}}" class="badge">{{item.category}}</text>
+                <text wx:if="{{item.scopeAll}}" class="badge">全员</text>
+                <text class="tiny faint">{{item.progress}}</text>
+              </view>
+            </view>
+            <text class="cell-arrow">›</text>
+          </view>
+        </block>
+
+        <!-- 同学视角：可勾选完成 -->
+        <block wx:else>
+          <view class="row">
+            <view class="check {{item.done?'on':''}}" catchtap="toggle" data-id="{{item.id}}">{{item.done ? '✓' : ''}}</view>
+            <view class="grow" catchtap="showTodo" data-id="{{item.id}}">
+              <view class="td-title {{item.done?'done':''}}">{{item.title}}</view>
+              <view class="row gap-12 mt-8">
+                <text wx:if="{{item.category}}" class="badge">{{item.category}}</text>
+                <text wx:if="{{item.scopeAll}}" class="badge">全员</text>
+                <text wx:if="{{item.dueText}}" class="tiny {{item.overdue && !item.done ? 'danger' : 'faint'}}">
+                  截止 {{item.dueText}}
+                </text>
+              </view>
+            </view>
+            <text class="cell-arrow">›</text>
+          </view>
+        </block>
+
+        <view wx:if="{{item.content}}" class="td-body clamp-2">{{item.content}}</view>
+      </view>
+    </block>
+
+    <!-- ==================== 报名 ==================== -->
+    <block wx:else>
+      <view wx:if="{{!signups.length}}" class="empty">
+        <view class="ico">📝</view>
+        暂无报名活动
+      </view>
+      <view wx:for="{{signups}}" wx:key="id" class="card card-pad sg-item" data-id="{{item.id}}" bindtap="openSignup">
+        <view class="row-between">
+          <view class="sg-title grow ellipsis">{{item.title}}</view>
+          <view wx:if="{{item.joined}}" class="badge badge-success">已报名</view>
+          <view wx:elif="{{item.closed}}" class="badge">已截止</view>
+        </view>
+        <view wx:if="{{item.desc}}" class="muted small mt-12 clamp-2">{{item.desc}}</view>
+        <view class="row gap-16 mt-16 faint tiny">
+          <text>已报 {{item.count}}{{item.max ? ' / ' + item.max : ''}} 人</text>
+          <text wx:if="{{item.deadlineText}}">截止 {{item.deadlineText}}</text>
+        </view>
+      </view>
+    </block>
+  </block>
+
+  <!-- 报名详情弹层 -->
+  <view wx:if="{{detail}}" class="mask" bindtap="closeDetail">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-bar"></view>
+      <view class="sheet-title">{{detail.title}}</view>
+      <view wx:if="{{detail.description}}" class="muted small mb-16 pre-wrap">{{detail.description}}</view>
+      <view class="sheet-row"><text class="sr-k">已报名</text><text>{{detailEntries.length}}{{detail.max_people ? ' / ' + detail.max_people : ''}} 人</text></view>
+      <view wx:if="{{detail.deadline}}" class="sheet-row"><text class="sr-k">截止时间</text><text>{{detail.deadline}}</text></view>
+
+      <view class="mt-20 bold small">报名名单</view>
+      <scroll-view scroll-y class="entries">
+        <view wx:if="{{!detailEntries.length}}" class="faint small mt-12">还没有人报名</view>
+        <view wx:for="{{detailEntries}}" wx:key="id" class="entry-row">
+          <text class="grow">{{item.name}}</text>
+          <text class="faint tiny">{{item.student_id}}</text>
+        </view>
+      </scroll-view>
+
+      <view
+        class="btn btn-block mt-20 {{detail._joined ? 'btn-danger' : 'btn-primary'}}"
+        data-id="{{detail.id}}"
+        data-joined="{{detail._joined}}"
+        bindtap="join"
+      >{{detail._joined ? '取消报名' : '我要报名'}}</view>
+      <view class="btn btn-block mt-16" bindtap="closeDetail">关闭</view>
+    </view>
+  </view>
+
+</view>

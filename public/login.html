@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>登录</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ body { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
+
+ /* 左图右表单：左边是班级合影（完整显示，一位同学都不裁）+ 刊头，右边是登录表 */
+ .login-wrap {
+ width: 100%; max-width: 920px; display: grid; grid-template-columns: 1.02fr .98fr;
+ border: 1px solid var(--border); background: var(--card);
+ }
+ /*
+   2026-11-23 站长反馈：原来合影用 background cover 裁边，1600x1066 的横图
+   放进约 470x560 的竖栏，左右共被裁掉约 40% 宽度 —— 站在队伍两头的同学直接没了。
+   现在改成 <img> 等比完整显示，宽度撑满、一位不少；文字挪到照片下面的深色区。
+   深色底用原遮罩同色（#101b28），照片本身不再叠遮罩，反而更清楚。
+ */
+ .login-aside {
+ position: relative; display: flex; flex-direction: column;
+ min-height: 560px; background: #101b28; color: #fff;
+ }
+ .login-photo { flex: none; height: 220px; border-bottom: 1px solid rgba(255,255,255,.14);
+   background: #21458f; }
+ .login-photo img { display: block; width: 100%; height: auto; }
+ .login-aside-text {
+ flex: 1; display: flex; flex-direction: column; justify-content: flex-end;
+ padding: 20px 30px 28px;
+ }
+ .login-kicker { font-size: .72rem; font-weight: 700; letter-spacing: .18em; color: rgba(255,255,255,.72); }
+ .login-wordmark {
+ font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+ font-size: 2.8rem; font-weight: 700; line-height: 1.1; margin: 8px 0 4px;
+ }
+ .login-aside-foot {
+ margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.28);
+ font-size: .86rem; color: rgba(255,255,255,.74); max-width: 26em;
+ }
+
+ .login-card {
+ background: var(--card); border: none; border-radius: 0;
+ box-shadow: none; overflow: visible; align-self: center; padding: 8px 0;
+ }
+ .login-top { padding: 0 34px 6px; text-align: left; }
+ .login-stamp {
+ width: 34px; height: 34px; border: 1px solid var(--primary); color: var(--primary);
+ display: grid; place-items: center;
+ font-family: "Noto Serif SC", "Songti SC", "SimSun", serif; font-weight: 700;
+ }
+ .login-body { padding: 18px 34px 30px; }
+
+ .login-foot {
+ grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: .84rem;
+ padding: 12px; border-top: 1px solid var(--border);
+ }
+ .login-foot a {
+ color: var(--text-soft); display: inline-block; padding: 8px 16px;
+ min-height: 40px; line-height: 22px; border-radius: 2px;
+ }
+ .login-foot a:hover { color: var(--primary); text-decoration: none; }
+
+ @media (max-width: 820px) {
+ body { padding: 12px; place-items: start center; }
+ .login-wrap { grid-template-columns: 1fr; }
+ .login-aside { min-height: 0; }
+ .login-aside-text { padding: 16px 20px 22px; }
+ .login-wordmark { font-size: 2rem; }
+ .login-card { padding: 12px 0 6px; }
+ .login-top { padding: 0 20px 6px; }
+ .login-body { padding: 14px 20px 24px; }
+ .login-foot { padding: 8px; }
+ }
+</style>
+</head>
+<body>
+<div class="login-wrap">
+ <aside class="login-aside">
+ <div class="login-photo" role="img" aria-label="站点横幅"></div>
+ <div class="login-aside-text">
+ <div class="login-kicker">示例大学</div>
+ <div class="login-wordmark">班级空间</div>
+ <div class="login-aside-foot">通知、代办、课程资料、活动照片，都在这里。用姓名和密码进来。</div>
+ </div>
+ </aside>
+
+ <div class="login-card">
+ <div class="login-top">
+ <div class="login-stamp">8</div>
+ </div>
+ <div class="login-body">
+ <form id="loginForm">
+ <div class="form-row">
+ <label class="field">姓名 <span class="req">*</span></label>
+ <input class="input" id="name" placeholder="请输入你的姓名" autocomplete="off" required>
+ </div>
+ <div class="form-row">
+ <label class="field">密码 <span class="req">*</span></label>
+ <input class="input" id="password" type="password" placeholder="请输入密码" autocomplete="current-password" required>
+ <div class="hint">首次登录的默认密码是你的学号，登录后可在「个人主页」修改。</div>
+ </div>
+ <div class="form-row" style="margin-bottom:14px">
+ <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.9rem">
+ <input type="checkbox" id="remember" checked style="width:16px;height:16px;accent-color:var(--primary)">
+ 记住我 30 天
+ </label>
+ <div class="hint">在机房、公用电脑上请取消勾选：关掉浏览器就会自动退出。姓名只存在这台设备，不会记密码。</div>
+ </div>
+ <button class="btn btn-primary btn-lg btn-block" id="submitBtn" type="submit">登 录</button>
+ </form>
+ <div class="text-center mt-16 small muted">
+ 仅限本班同学登录 · 如名单有误请联系班委
+ </div>
+ </div>
+ </div>
+ <div class="login-foot">
+ <a href="index.html">← 先逛逛首页</a>
+ </div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+(async function () {
+ // 只允许跳回本站页面，避免 login.html?redirect=https://evil.com 这类开放重定向
+ const raw = param('redirect') || '';
+ const redirect = /^[a-zA-Z0-9_-]+\.html(\?[^\s#]*)?$/.test(raw) ? raw : 'index.html';
+ try {
+ const s = await API.get('/site');
+ SETTINGS = s.settings || {};
+ if (s.user) { location.href = redirect; return; }
+ // 2026-11-23：siteName / siteSub 两行（右侧卡片上的站名和副题）删掉了 ——
+ // 左栏刊头已经有「示例班级」，右边再报一遍就是站长说的"重复字样"。
+ // 这两个赋值也一起删，不然元素没了、$() 返回 null，赋值抛错会连累下面的 document.title。
+ document.title = '登录 · ' + (SETTINGS.site_name || '班级空间');
+ } catch (e) {}
+
+ // 只在本机记住「上次是谁登的」，密码一律不存；换账号点一下改掉就行
+ try {
+ const last = localStorage.getItem('classsite:last-name');
+ if (last) $('#name').value = last;
+ } catch (e) {}
+
+ $('#loginForm').addEventListener('submit', async (e) => {
+ e.preventDefault();
+ const btn = $('#submitBtn');
+ btn.disabled = true; btn.textContent = '登录中…';
+ const name = $('#name').value.trim();
+ try {
+ const r = await API.post('/auth/login', {
+ name, password: $('#password').value.trim(), remember: $('#remember').checked
+ });
+ // 第 9 条：默认密码就是学号，第一次登录提醒改一下。
+ // 只在「还没改过」时提示一次（服务端记着，不会每次登录都弹）。
+ if (r && r.pwdTip) {
+ const go = confirm('你还在用学号当密码。\n\n学号是半公开的信息（名单上就有），用学号当密码等于没设密码。\n\n现在就改？改完再进网站也不会耽误多久。点「确定」去改，点「取消」先看着。');
+ if (go) { location.href = 'profile.html?changepwd=1'; return; }
+ }
+ try {
+ localStorage.setItem('classsite:last-name', name);
+ // 换人登录时，把上一个人留在本机的页面缓存清掉，保证「每个人的缓存」互不串门
+ const prev = localStorage.getItem('classsite:cache-owner');
+ if (prev && prev !== name && typeof CacheBox !== 'undefined') CacheBox.clearAll();
+ localStorage.setItem('classsite:cache-owner', name);
+ } catch (err) {}
+ toast('登录成功，正在进入…', 'ok');
+ setTimeout(() => location.href = redirect, 400);
+ } catch (err) {
+ toast(err.message, 'err');
+ btn.disabled = false; btn.textContent = '登 录';
+ }
+ });
+})();
+</script>
+</body>
+</html>

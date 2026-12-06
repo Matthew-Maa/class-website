@@ -1,0 +1,16 @@
+游戏：打砖块
+来源仓库：https://github.com/SaraSanchezL/2D-breakout-game
+原作者：Sara Sánchez L.
+许可证：MIT（原文见本目录 LICENSE）
+下载版本：main @ 52d1bae211d9
+下载日期：2026-11-06
+下载地址：https://codeload.github.com/SaraSanchezL/2D-breakout-game/tar.gz/refs/heads/main
+
+本目录是上述开源项目的本地副本，只做了下面这些「能在断网环境里玩、看得懂」的改动，
+游戏逻辑本身一行没改。按许可证要求保留原版权声明与许可证原文。
+
+本地化改动：
+  1. js/main.js：得分 / 生命 / 胜利 / 失败四处提示改中文；底部注入中文玩法提示条与返回链接
+  2. css/main.css、images/favicon.png、LICENSE 原样保留
+
+本文件由 tools/build_games.js 依据 server/builtin_games.js 自动生成，请勿手工编辑。

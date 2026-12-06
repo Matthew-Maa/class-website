@@ -1,0 +1,100 @@
+.head {
+  padding: 44rpx 28rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.head-name {
+  margin-top: 22rpx;
+  font-size: 38rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+}
+.ml-8 { margin-left: 8rpx; }
+
+.stats {
+  display: flex;
+  padding: 28rpx 0;
+}
+.stat {
+  flex: 1;
+  text-align: center;
+}
+.st-n {
+  font-size: 38rpx;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.pf-row {
+  display: flex;
+  gap: 24rpx;
+  padding: 22rpx 0;
+  border-bottom: 2rpx solid var(--line-2);
+  font-size: 28rpx;
+}
+.pf-row:last-child { border-bottom: none; }
+.pf-k {
+  flex: none;
+  width: 150rpx;
+  color: var(--text-3);
+}
+.pf-v {
+  flex: 1;
+  color: var(--text);
+  word-break: break-word;
+}
+
+/* ------------------------------ 编辑 ------------------------------ */
+.edit-av {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 28rpx;
+  border-bottom: 2rpx solid var(--line-2);
+}
+.ef {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 24rpx 0;
+  border-bottom: 2rpx solid var(--line-2);
+}
+.ef-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12rpx;
+  border-bottom: none;
+}
+.ef-l {
+  flex: none;
+  width: 150rpx;
+  font-size: 28rpx;
+  color: var(--text-2);
+}
+.ef-i {
+  flex: 1;
+  height: 64rpx;
+  font-size: 29rpx;
+  color: var(--text);
+}
+.ef-t {
+  width: 100%;
+  height: 180rpx;
+  font-size: 29rpx;
+  line-height: 1.6;
+  color: var(--text);
+}
+.ph { color: var(--text-3); }
+
+.ci {
+  font-size: 34rpx;
+  width: 44rpx;
+  text-align: center;
+}
+.pwd-box {
+  padding: 20rpx 28rpx 32rpx;
+  border-top: 2rpx solid var(--line-2);
+}

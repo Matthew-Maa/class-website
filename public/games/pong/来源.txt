@@ -1,0 +1,16 @@
+游戏：乒乓 · 可以双人对战
+来源仓库：https://github.com/jakesgordon/javascript-pong
+原作者：Jake Gordon
+许可证：MIT（原文见本目录 LICENSE）
+下载版本：master @ ca3240536e4f
+下载日期：2026-11-06
+下载地址：https://codeload.github.com/jakesgordon/javascript-pong/tar.gz/refs/heads/master
+
+本目录是上述开源项目的本地副本，只做了下面这些「能在断网环境里玩、看得懂」的改动，
+游戏逻辑本身一行没改。按许可证要求保留原版权声明与许可证原文。
+
+本地化改动：
+  1. index.html：去掉侧栏里指向 /part1~part5 的教程绝对链接（子目录下点了会跳错地方），操作说明改中文；底部注入中文玩法提示条与返回链接
+  2. 删掉 part1~part5 五个教程分步目录；game.js / pong.js / pong.css / images / sounds 原样保留
+
+本文件由 tools/build_games.js 依据 server/builtin_games.js 自动生成，请勿手工编辑。

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>休闲区 · 小游戏</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .game-card .game-ico { font-size: 2rem; line-height: 1.2; }
+ .game-title { font-weight: 700; word-break: break-word; }
+ .game-desc { line-height: 1.7; word-break: break-word; }
+ .sec-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; }
+ .sec-title h2 { font-size: 1.12rem; margin: 0; }
+ /* 说明文字里的链接保持纯文字外观，但触控区至少 40px 高，手机上点得到 */
+ .src-link { display: inline-flex; align-items: center; min-height: 40px; padding: 0 6px; vertical-align: middle; }
+ @media (max-width: 560px) {
+ .game-card .btn-sm { min-height: 40px; }
+ }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>休闲区</h1></div>
+ <div class="btn-group" id="headActions"></div>
+ </div>
+ <div id="view"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let BUILTIN = [], GAMES = [], GAME_MAX_MB = 200;
+
+(async function () {
+ await initLayout('fun', { requireAuth: true });
+ $('#headActions').innerHTML = isAdmin()
+ ? '<button class="btn btn-primary" id="newGame">＋ 添加小游戏</button>' : '';
+ if ($('#newGame')) $('#newGame').onclick = () => editGame();
+ render();
+})();
+
+async function render() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const [b, g] = await Promise.all([API.get('/fun/builtin'), API.get('/fun/games')]);
+ BUILTIN = b.items || [];
+ GAMES = g.items || [];
+ GAME_MAX_MB = g.game_max_mb || 200;
+
+ const intro = `<div class="card card-pad mb-16">
+ <div class="bold mb-6"> 网站自带小游戏（${BUILTIN.length} 个）</div>
+ <div class="muted small" style="line-height:1.85">
+ 都是从 GitHub 上找来的开源小游戏，已经放进网站里，<b>不用联网、不用安装、点开就能玩</b>。<br>
+ 会在新标签页打开，玩完关掉就回到这里；每个游戏右下角有中文玩法提示和「回休闲区」。
+ </div></div>`;
+
+ const builtinCards = BUILTIN.length
+ ? `<div class="grid grid-2">${BUILTIN.map(builtinCard).join('')}</div>`
+ : emptyState('网站自带的小游戏还没装好');
+
+ const ownHead = `<div class="sec-title mt-24"><h2> 班里自己加的</h2>
+ <span class="muted small">同学自己做的小游戏、外链或文件，班委在这里登记</span></div>
+ <div class="card card-pad mb-16"><div class="muted small" style="line-height:1.85">
+ 可以登记一个网址、登记本机开着的小游戏端口，或者上传 exe / zip 让别人下载。<br>
+ 上传的文件只当文件存着，网站不会去运行它；下载下来要自己确认安全再打开。<b>单个文件最大 ${GAME_MAX_MB}MB</b>，站长可在后台调整。
+ </div></div>`;
+
+ const ownCards = GAMES.length
+ ? `<div class="grid grid-2">${GAMES.map(gameCard).join('')}</div>`
+ : emptyState('班里还没有自己加的小游戏，班委可以在右上角添加');
+
+ $('#view').innerHTML = intro + builtinCards + ownHead + ownCards
+ + `<div class="hint mt-16">网站自带游戏的出处、许可证和改动记录见
+ <a class="src-link" href="/games/来源与许可.md" target="_blank" rel="noopener noreferrer">来源与许可</a>。</div>`;
+ $$('[data-gdel]').forEach(b => b.onclick = () => delGame(+b.dataset.gdel));
+ $$('[data-ping]').forEach(b => b.onclick = () => pingGame(+b.dataset.ping, b));
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function builtinCard(g) {
+ const host = String(g.source || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+ return `<div class="card card-pad game-card" data-builtin="${esc(g.slug)}">
+ <div class="flex items-start gap-10">
+ <div class="game-ico">${esc(g.ico || '🎮')}</div>
+ <div style="flex:1;min-width:0">
+ <div class="game-title">${esc(g.title)}</div>
+ <div class="muted small game-desc mt-6">${esc(g.desc || '')}</div>
+ </div>
+ </div>
+ <div class="flex items-center gap-6 wrap mt-10">
+ <span class="badge badge-primary"> 网站自带</span>
+ <span class="badge badge-accent">${esc(g.license || '')}</span>
+ <span class="muted small">${esc(g.howto || '')}</span>
+ </div>
+ <div class="flex items-center gap-10 wrap mt-10">
+ <a class="btn btn-sm btn-primary" data-play="${esc(g.slug)}" href="${esc(g.url)}"
+ target="_blank" rel="noopener noreferrer">▶ 开始玩</a>
+ ${host ? `<a class="btn btn-sm" href="${esc(g.source)}" target="_blank" rel="noopener noreferrer"
+ title="这个游戏在 GitHub 上的原项目">↗ 出处</a>` : ''}
+ </div>
+ </div>`;
+}
+
+/* ========================= 班里自己加的小游戏 ========================= */
+function gameUrl(g) {
+ if (g.kind === 'link') return g.url;
+ if (g.kind === 'port') return location.protocol + '//' + location.hostname + ':' + g.port;
+ return '/api/fun/games/' + g.id + '/file';
+}
+
+function gameCard(g) {
+ const kindTxt = g.kind === 'link' ? '网页链接' : g.kind === 'port' ? '本机端口 ' + g.port : '文件下载';
+ const size = g.file_size ? ' · ' + (g.file_size / 1024 / 1024).toFixed(1) + 'MB' : '';
+ const btnTxt = g.kind === 'file' ? '下载文件' : '▶ 打开游戏';
+ return `<div class="card card-pad game-card">
+ <div class="flex items-start gap-10">
+ <div class="game-ico">${esc(g.icon || '🎮')}</div>
+ <div style="flex:1;min-width:0">
+ <div class="game-title">${esc(g.title)}</div>
+ <div class="muted small game-desc mt-6">${esc(g.description || '')}</div>
+ </div>
+ </div>
+ <div class="flex items-center gap-6 wrap mt-10">
+ <span class="badge badge-primary">${kindTxt}${size}</span>
+ ${g.kind === 'port' ? `<span class="muted small" id="pg${g.id}">还没检测</span>` : ''}
+ </div>
+ <div class="flex items-center gap-10 wrap mt-10">
+ <a class="btn btn-sm btn-primary" href="${esc(gameUrl(g))}" ${g.kind === 'file' ? '' : 'target="_blank" rel="noopener noreferrer"'}>${btnTxt}</a>
+ ${g.kind === 'port' ? `<button class="btn btn-sm" data-ping="${g.id}">检测开没开</button>` : ''}
+ ${isAdmin() ? `<span style="flex:1"></span><button class="btn btn-sm btn-danger" data-gdel="${g.id}">删除</button>` : ''}
+ </div>
+ ${g.kind === 'port' ? `<div class="hint mt-10">要玩之前，先在那台电脑上把小游戏启动起来；用本机或同一个局域网访问时才连得上。</div>` : ''}
+ </div>`;
+}
+
+async function pingGame(id, btn) {
+ btn.disabled = true; btn.textContent = '检测中…';
+ try {
+ const r = await API.get('/fun/games/' + id + '/ping');
+ const t = $('#pg' + id);
+ if (t) t.textContent = r.online ? '已启动，可以进' : '没启动，先去开游戏';
+ toast(r.online ? '游戏服务开着，可以进' : '这台电脑上没检测到游戏服务', r.online ? 'ok' : 'err');
+ } catch (e) { toast(e.message, 'err'); }
+ finally { btn.disabled = false; btn.textContent = '检测开没开'; }
+}
+
+function editGame() {
+ const m = openModal(modalHtml({
+ title: '添加小游戏', size: 'modal-lg',
+ body: `
+ <div class="form-row"><label class="field">名称 <span class="req">*</span></label>
+ <input class="input" id="g_title" placeholder="如：默契挑战 / 班级五子棋"></div>
+ <div class="form-row"><label class="field">一句话说明</label>
+ <input class="input" id="g_desc" placeholder="怎么玩、要不要先启动"></div>
+ <div class="form-row"><label class="field">图标（一个 emoji，可留空）</label>
+ <input class="input" id="g_icon" value="🎮" maxlength="8"></div>
+ <div class="form-row"><label class="field">添加方式</label>
+ <select class="select" id="g_kind">
+ <option value="link"> 登记一个网址</option>
+ <option value="port"> 登记本机端口（小游戏已经在这台电脑上跑着）</option>
+ <option value="file"> 上传文件（exe / zip / 7z / rar / apk / jar）</option>
+ </select></div>
+ <div id="g_linkBox" class="form-row"><label class="field">游戏网址</label>
+ <input class="input" id="g_url" type="url" placeholder="https://…"></div>
+ <div id="g_portBox" class="form-row hidden"><label class="field">本机端口</label>
+ <input class="input" id="g_port" type="number" min="1" max="65535" placeholder="如 8106">
+ <div class="hint">只填数字端口；网站会帮你看看这个端口开没开。例：默契挑战用的是 8106。</div></div>
+ <div id="g_fileBox" class="form-row hidden"><label class="field">选择文件</label>
+ <input class="input" id="g_file" type="file" accept=".exe,.msi,.zip,.7z,.rar,.apk,.jar" data-no-draft>
+ <div class="hint">最大 ${GAME_MAX_MB}MB。文件只存不运行，别人点「下载文件」拿到的就是你传的这个。</div></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">添加</button>`
+ }), { draft: false });
+
+ const boxes = { link: '#g_linkBox', port: '#g_portBox', file: '#g_fileBox' };
+ $('#g_kind', m.el).onchange = () => {
+ const k = $('#g_kind', m.el).value;
+ for (const [key, sel] of Object.entries(boxes)) $(sel, m.el).classList.toggle('hidden', key !== k);
+ };
+
+ $('#save', m.el).onclick = async () => {
+ const kind = $('#g_kind', m.el).value;
+ const title = $('#g_title', m.el).value.trim();
+ if (!title) return toast('名称不能为空', 'err');
+ const desc = $('#g_desc', m.el).value.trim();
+ const icon = $('#g_icon', m.el).value.trim() || '🎮';
+ const btn = $('#save', m.el);
+ btn.disabled = true; btn.textContent = '正在添加…';
+ try {
+ if (kind === 'file') {
+ const file = $('#g_file', m.el).files[0];
+ if (!file) throw new Error('请先选一个文件');
+ const fd = new FormData();
+ fd.append('file', file); fd.append('title', title);
+ fd.append('description', desc); fd.append('icon', icon);
+ const res = await fetch('/api/fun/games/upload', { method: 'POST', body: fd, credentials: 'same-origin' });
+ const d = await res.json().catch(() => ({}));
+ if (!res.ok) throw new Error(d.error || '上传失败');
+ } else {
+ const body = { title, description: desc, icon, kind };
+ if (kind === 'link') body.url = $('#g_url', m.el).value.trim();
+ else body.port = Number($('#g_port', m.el).value);
+ if (kind === 'link' && !/^https?:\/\//i.test(body.url)) throw new Error('游戏网址要以 http:// 或 https:// 开头');
+ if (kind === 'port' && (!Number.isInteger(body.port) || body.port < 1 || body.port > 65535)) throw new Error('端口要填 1~65535 之间的数字');
+ await API.post('/fun/games', body);
+ }
+ toast('已添加', 'ok'); m.close(); render();
+ } catch (e) { toast(e.message, 'err'); }
+ finally { btn.disabled = false; btn.textContent = '添加'; }
+ };
+}
+
+async function delGame(id) {
+ if (!await confirmDialog('删除这个小游戏？上传的文件也会一起删掉。', { danger: true, okText: '删除' })) return;
+ try { await API.del('/fun/games/' + id); toast('已删除', 'ok'); render(); }
+ catch (e) { toast(e.message, 'err'); }
+}
+</script>
+</body>
+</html>

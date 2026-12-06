@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>班级团建</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .study-card { border-left: 4px solid var(--primary); }
+ .study-card .study-title { font-size: 1.08rem; font-weight: 700; line-height: 1.5; word-break: break-word; }
+ .study-source { font-size: .86rem; color: var(--muted); word-break: break-word; }
+ .study-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+ .read-count { font-size: .82rem; color: var(--muted); }
+ .btn:disabled { opacity: .55; cursor: not-allowed; }
+ .wb-notify .modal-body { line-height: 1.85; }
+ .wb-notify .modal-body ul { margin: 8px 0 0; padding-left: 20px; }
+ .wb-notify .modal-body li { word-break: break-word; }
+ .wb-notify .modal-foot .btn { min-height: 40px; }
+ @media (max-width: 560px) {
+ .study-foot .btn { min-height: 40px; }
+ .wb-notify .modal-foot .btn { min-height: 44px; flex: 1; }
+ }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>班级团建</h1></div>
+ <div class="btn-group" id="headActions"></div>
+ </div>
+
+ <div id="view"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let STUDIES = [];
+let notified = false; // 只在进页面时提醒一次；保存 / 删除后重新加载不再打扰
+const NOTIFIED_KEY = 'wb_league_notified';
+
+(async function () {
+ await initLayout('league', { requireAuth: true });
+ await load();
+})();
+
+async function load() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const r = await API.get('/league/studies');
+ STUDIES = r.items || [];
+ if (isAdmin()) $('#headActions').innerHTML = '<button class="btn btn-primary" id="newStudy">＋ 添加青年大学习等学习内容，点开链接后打卡。</button>';
+ $('#view').innerHTML = STUDIES.length
+ ? `<div class="grid grid-2">${STUDIES.map(studyCard).join('')}</div>`
+ : emptyState('还没有青年大学习等学习内容，点开链接后打卡。，管理员可以在右上角添加');
+ if ($('#newStudy')) $('#newStudy').onclick = () => editStudy(null);
+ // 点链接时顺手记一笔「点开过」，不拦跳转；新标签页打开，本页不卸载
+ $$('[data-open]').forEach(a => a.addEventListener('click', () => markOpened(+a.dataset.open)));
+ $$('[data-read]').forEach(b => b.onclick = () => toggleRead(+b.dataset.read, b.dataset.on === '1'));
+ $$('[data-edit]').forEach(b => b.onclick = () => editStudy(STUDIES.find(x => String(x.id) === b.dataset.edit)));
+ $$('[data-del]').forEach(b => b.onclick = () => delStudy(+b.dataset.del));
+ if (!notified) { notified = true; notifyPending(); }
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function studyCard(s) {
+ const locked = !s.read && !s.opened && !!s.url;
+ const label = s.read ? '我已学习（点这里取消）'
+ : (locked ? '请先点开青年大学习等学习内容，点开链接后打卡。' : '标记我已学习');
+ return `<div class="card card-pad study-card">
+ <div class="study-title mb-6">${esc(s.title)}</div>
+ ${s.source ? `<div class="study-source mb-10">${esc(s.source)}</div>` : ''}
+ ${s.published_at ? `<div class="muted small mb-10">${esc(s.published_at)}</div>` : ''}
+ <div class="study-foot">
+ ${s.url ? `<a class="btn btn-sm btn-primary" data-open="${s.id}" href="${esc(s.url)}"
+ target="_blank" rel="noopener noreferrer">打开青年大学习等学习内容，点开链接后打卡。</a>` : ''}
+ <button class="btn btn-sm ${s.read ? 'btn-success' : ''}" data-read="${s.id}" data-on="${s.read ? 1 : 0}"
+ ${locked ? 'disabled' : ''}>${label}</button>
+ <span class="read-count" id="rc${s.id}">${s.read_count || 0} 人已学</span>
+ ${isAdmin() ? `<span style="flex:1"></span>
+ <button class="btn btn-sm" data-edit="${s.id}">编辑</button>
+ <button class="btn btn-sm btn-danger" data-del="${s.id}">删除</button>` : ''}
+ </div>
+ </div>`;
+}
+
+/** 记一次「点开了链接」；上报失败就把按钮退回去，别让人点了打卡再被后端拒 */
+async function markOpened(id) {
+ const s = STUDIES.find(x => x.id === id);
+ if (s) s.opened = 1;
+ const b = $(`[data-read="${id}"]`);
+ if (b && s && !s.read) { b.disabled = false; b.textContent = '标记我已学习'; }
+ try { await API.post('/league/studies/' + id + '/open'); }
+ catch (e) {
+ if (s) s.opened = 0;
+ if (b && s && !s.read && s.url) { b.disabled = true; b.textContent = '请先点开青年大学习等学习内容，点开链接后打卡。'; }
+ toast('没能记下这次打开，请再点一次链接', 'err');
+ }
+}
+
+async function toggleRead(id, nowRead) {
+ const s = STUDIES.find(x => x.id === id);
+ try {
+ const r = await API.post('/league/studies/' + id + '/read', { cancel: nowRead });
+ if (s) s.read = r.read ? 1 : 0;
+ const b = $(`[data-read="${id}"]`);
+ if (b) {
+ b.dataset.on = r.read ? '1' : '0';
+ b.textContent = r.read ? '我已学习（点这里取消）' : '标记我已学习';
+ b.classList.toggle('btn-success', !!r.read);
+ b.disabled = false;
+ }
+ const c = $('#rc' + id); if (c) c.textContent = r.read_count + ' 人已学';
+ if (r.read) readDone(s ? s.title : '', r.read_count);
+ else toast('已取消打卡', 'ok');
+ } catch (e) { toast(e.message, 'err'); }
+}
+
+/** 打卡成功：弹窗告诉本人（班委在「谁学过了」里也能看到） */
+function readDone(title, count) {
+ openModal(`<div class="modal wb-notify">
+ <div class="modal-head"><h3> 已记下</h3></div>
+ <div class="modal-body">
+ <p class="mb-0">${title ? '「' + esc(title) + '」' : '这条青年大学习等学习内容，点开链接后打卡。'}已经记为你学过了，班委能看到。目前 ${count} 人已学。</p>
+ </div>
+ <div class="modal-foot"><button class="btn btn-primary" data-close>知道了</button></div>
+ </div>`, { draft: false });
+}
+
+/** 有待学内容时弹一次窗；同一批内容在同一个浏览器里只提醒一次 */
+function notifyPending() {
+ const pending = STUDIES.filter(s => !s.read);
+ if (!pending.length) return;
+ let seen = [];
+ try { seen = JSON.parse(localStorage.getItem(NOTIFIED_KEY) || '[]'); } catch (e) { seen = []; }
+ if (!Array.isArray(seen)) seen = [];
+ const ids = pending.map(s => s.id);
+ if (ids.every(id => seen.includes(id))) return;
+ try {
+ localStorage.setItem(NOTIFIED_KEY, JSON.stringify([...new Set([...seen, ...ids])].slice(-200)));
+ } catch (e) {}
+
+ const first = pending[0];
+ const m = openModal(`<div class="modal wb-notify">
+ <div class="modal-head"><h3> 青年大学习等学习内容，点开链接后打卡。</h3></div>
+ <div class="modal-body">
+ <p>有 ${pending.length} 条还没看：</p>
+ <ul>${pending.map(s => `<li>${esc(s.title)}</li>`).join('')}</ul>
+ <p class="muted small mb-0">点开链接看完，就能打卡「我已学习」。</p>
+ </div>
+ <div class="modal-foot">
+ <button class="btn" data-close>知道了</button>
+ <button class="btn btn-primary" id="wbGoFirst">去打开第一条</button>
+ </div>
+ </div>`, { draft: false });
+ $('#wbGoFirst', m.el).onclick = () => {
+ m.close();
+ const a = $(`[data-open="${first.id}"]`);
+ if (a) a.click();
+ };
+}
+
+function editStudy(s) {
+ const isNew = !s;
+ const m = openModal(modalHtml({
+ title: isNew ? '添加青年大学习等学习内容，点开链接后打卡。' : '编辑青年大学习等学习内容，点开链接后打卡。', size: 'modal-lg',
+ body: `
+ <div class="form-row"><label class="field">名称 <span class="req">*</span></label>
+ <input class="input" id="l_title" value="${s ? esc(s.title) : ''}" placeholder="如：青年大学习"></div>
+ <div class="form-row"><label class="field">来源（可空）</label>
+ <input class="input" id="l_source" value="${s ? esc(s.source || '') : ''}" placeholder="如：官网名称（可空）"></div>
+ <div class="form-row"><label class="field">青年大学习等学习内容，点开链接后打卡。链接 <span class="req">*</span></label>
+ <input class="input" id="l_url" type="url" value="${s ? esc(s.url || '') : ''}" placeholder="https://…"></div>
+ <div class="form-row"><label class="field">期号 / 日期（可空）</label>
+ <input class="input" id="l_date" value="${s ? esc(s.published_at || '') : ''}" placeholder="如：2026 年第 3 期"></div>
+ <div class="hint">这里只放青年大学习等学习内容，点开链接后打卡。的链接，不要写说明或表态文字。同学点开链接之后，才能点「我已学习」。</div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">${isNew ? '添加' : '保存'}</button>`
+ }), { draftId: isNew ? 'new' : 'study-' + s.id });
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ title: $('#l_title', m.el).value.trim(),
+ source: $('#l_source', m.el).value.trim(),
+ url: $('#l_url', m.el).value.trim(),
+ published_at: $('#l_date', m.el).value.trim()
+ };
+ if (!body.title) return toast('名称不能为空', 'err');
+ if (!body.url) return toast('请填青年大学习等学习内容，点开链接后打卡。链接', 'err');
+ if (!/^https?:\/\//i.test(body.url)) return toast('链接要以 http:// 或 https:// 开头', 'err');
+ try {
+ if (isNew) await API.post('/league/studies', body);
+ else await API.put('/league/studies/' + s.id, body);
+ m.clearDraft(); toast('已保存', 'ok'); m.close(); load();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+async function delStudy(id) {
+ if (!await confirmDialog('删除这条青年大学习等学习内容，点开链接后打卡。？已学习记录也会一起清掉。', { danger: true, okText: '删除' })) return;
+ try { await API.del('/league/studies/' + id); toast('已删除', 'ok'); load(); }
+ catch (e) { toast(e.message, 'err'); }
+}
+</script>
+</body>
+</html>

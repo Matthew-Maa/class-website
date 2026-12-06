@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>班级成员</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .mem-card { text-align: center; padding: 20px 14px; cursor: pointer; }
+ .mem-card .avatar { margin: 0 auto 10px; }
+ .mem-card .nm { font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>班级成员</h1></div>
+ </div>
+ <div class="card card-pad mb-16">
+ <div class="form-inline">
+ <div class="form-row"><input class="input" id="search" placeholder="搜索姓名 / 学号"></div>
+ <select class="select" id="roleFilter" style="width:auto">
+ <option value="">全部身份</option><option value="admin">管理员</option>
+ <option value="superadmin">站长</option><option value="member">同学</option>
+ </select>
+ </div>
+ </div>
+ <div id="listWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let ALL = [];
+(async function () {
+ await initLayout('members', { requireAuth: true });
+ try {
+ const r = await API.get('/auth/users');
+ ALL = r.users || [];
+ const students = ALL.filter(u => u.student_id !== 'teacher').length;
+/* 2026-11-19：标题下不放小注释，原来写 #sub 的那行已去掉 */
+ render();
+ } catch (e) { $('#listWrap').innerHTML = emptyState('加载失败'); }
+ $('#search').addEventListener('input', render);
+ $('#roleFilter').onchange = render;
+})();
+
+function render() {
+ const q = $('#search').value.trim().toLowerCase();
+ const rf = $('#roleFilter').value;
+ let list = ALL.filter(u =>
+ (!q || u.name.toLowerCase().includes(q) || u.student_id.toLowerCase().includes(q)) &&
+ (!rf || u.role === rf));
+ if (!list.length) { $('#listWrap').innerHTML = emptyState('没有找到匹配的同学'); return; }
+ $('#listWrap').innerHTML = `<div class="grid grid-4">${list.map(u => `
+ <div class="card card-hover mem-card" data-id="${u.id}">
+ ${avatar(u.name, u.avatar, 72)}
+ <div class="nm">${esc(u.name)} ${badgeRole(u.role)}</div>
+ <div class="muted small">${esc(u.student_id)}</div>
+ ${u.signature ? `<div class="muted small ellipsis-2 mt-10">${esc(u.signature)}</div>` : ''}
+ </div>`).join('')}</div>`;
+ $$('.mem-card').forEach(c => c.onclick = () => location.href = 'profile.html?id=' + c.dataset.id);
+}
+</script>
+</body>
+</html>

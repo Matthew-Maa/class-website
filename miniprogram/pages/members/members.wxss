@@ -1,0 +1,17 @@
+.search {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  height: 84rpx;
+  padding: 0 26rpx;
+  background: var(--card);
+  border-radius: 42rpx;
+  box-shadow: var(--shadow);
+}
+.s-ico { font-size: 28rpx; }
+.s-input {
+  flex: 1;
+  height: 84rpx;
+  font-size: 28rpx;
+}
+.ph { color: var(--text-3); }

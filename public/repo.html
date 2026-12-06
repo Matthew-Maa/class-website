@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>代码仓库</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .repo-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+ .repo-layout { display: grid; grid-template-columns: 250px 1fr; gap: 18px; align-items: start; }
+ @media (max-width: 800px) { .repo-layout { grid-template-columns: 1fr; } }
+ .tree { max-height: 60vh; overflow-y: auto; }
+ .tree-dir { padding: 10px 12px 4px; font-size: .78rem; color: var(--muted); font-family: Consolas, monospace; word-break: break-all; }
+ .binary-view { text-align: center; }
+ .binary-view img { max-width: 100%; max-height: 55vh; border: 1px solid var(--border); border-radius: 3px; }
+ .archive-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px;
+ border: 1px solid var(--border); border-radius: 3px; background: var(--surface-2); margin-bottom: 14px; font-size: .88rem; }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="mb-16"><a class="btn btn-sm" href="dev.html">← 返回开发区</a></div>
+ <div id="wrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let REPO = null, CURFILE = null, LIMITS = {};
+function fmtSize(n) {
+ n = Number(n) || 0;
+ if (n < 1024) return n + ' B';
+ if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+ return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+(async function () {
+ await initLayout('dev', { requireAuth: true });
+ try { LIMITS = (await API.get('/site')).limits || {}; } catch (e) {}
+ const id = param('id');
+ if (!id) { $('#wrap').innerHTML = emptyState('未指定仓库'); return; }
+ await load(id);
+})();
+
+function treeHtml(files) {
+ const groups = new Map();
+ for (const f of files) {
+ const i = f.path.lastIndexOf('/');
+ const dir = i >= 0 ? f.path.slice(0, i + 1) : '';
+ if (!groups.has(dir)) groups.set(dir, []);
+ groups.get(dir).push(f);
+ }
+ return [...groups].map(([dir, list]) => `
+ ${dir ? `<div class="tree-dir">${esc(dir)}</div>` : ''}
+ ${list.map(f => `<div class="file-row" data-fid="${f.id}" style="cursor:pointer">
+ <span class="fname truncate">${esc(dir ? f.path.slice(dir.length) : f.path)}</span>
+ <span class="fsize">${fmtSize(f.size)}</span>
+ </div>`).join('')}`).join('');
+}
+
+async function load(id) {
+ $('#wrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/repos/' + id);
+ REPO = r.repo;
+ document.title = REPO.name;
+ const canEdit = ME && (REPO.author_id === ME.id || isAdmin());
+ const hasArchive = !!REPO.archive_url;
+ $('#wrap').innerHTML = `
+ <div class="card card-pad mb-16">
+ <div class="repo-head">
+ <div style="flex:1;min-width:0">
+ <h1 style="font-size:1.5rem;margin-bottom:6px">${esc(REPO.name)}</h1>
+ <div class="muted">${esc(REPO.description || '暂无描述')}</div>
+ <div class="flex items-center gap-6 small muted mt-10 wrap">
+ ${(REPO.languages && REPO.languages.length ? REPO.languages : (REPO.language ? [REPO.language] : []))
+ .map(l => `<span class="badge badge-primary">${esc(l)}</span>`).join('')}
+ ${REPO.github_url ? '<span class="badge badge-accent">GitHub 托管</span>' : ''}
+ </div>
+ <div class="flex items-center gap-16 small muted mt-10 wrap">
+ <span>收藏 ${REPO.stars}</span><span>下载 ${REPO.downloads}</span>
+ <span>${esc(REPO.author_name || '匿名')} · 更新 ${fmtTime(REPO.updated_at)}</span>
+ </div>
+ </div>
+ <div class="btn-group">
+ ${REPO.github_url ? `<a class="btn btn-primary" href="${esc(REPO.github_url)}" target="_blank" rel="noopener noreferrer">在 GitHub 打开 ↗</a>` : ''}
+ <button class="btn ${REPO.starred ? 'btn-success' : ''}" id="starBtn">${REPO.starred ? '已收藏' : '收藏'}</button>
+ <a class="btn btn-primary" href="/api/repos/${REPO.id}/download">下载全部 (zip)</a>
+ ${hasArchive ? `<a class="btn" href="/api/repos/${REPO.id}/archive">原始压缩包</a>` : ''}
+ ${canEdit ? `<button class="btn" id="replaceBtn">用压缩包更新</button>
+ <button class="btn" id="editBtn">编辑信息</button>
+ <button class="btn btn-danger" id="delBtn">删除</button>` : ''}
+ </div>
+ </div>
+ </div>
+ ${hasArchive ? `<div class="archive-bar">
+ <span class="badge badge-primary">${esc(REPO.archive_format || '压缩包')}</span>
+ <span>由 <b>${esc(REPO.archive_name || '原始压缩包')}</b> 自动展开 · ${fmtSize(REPO.archive_size)} · 共 ${REPO.archive_file_count} 个文件</span>
+ <span class="muted">点左边任何一个文件就能直接看内容；要拿走整包请点右上「原始压缩包」。</span>
+ </div>` : ''}
+ <div class="repo-layout">
+ <aside class="card">
+ <div class="card-head"><h3>文件 (${REPO.files.length})</h3>
+ ${canEdit ? '<button class="btn btn-sm" id="addFile">＋</button>' : ''}</div>
+ <div class="tree" id="tree">${REPO.files.length ? treeHtml(REPO.files) : emptyState('暂无文件')}</div>
+ </aside>
+ <main>
+ <section class="card mb-16">
+ <div class="card-head"><h3 id="fileTitle">代码预览</h3>
+ <div class="btn-group" id="fileActions"></div></div>
+ <div class="card-body" id="fileView">${emptyState('点击左侧文件查看内容')}</div>
+ </section>
+ <section class="card">
+ <div class="card-head"><h3>评论 <span class="muted">${(REPO.comments || []).length}</span></h3></div>
+ <div class="card-body">
+ <div id="cList">${(REPO.comments || []).length ? REPO.comments.map(commentHtml).join('') : emptyState('还没有评论')}</div>
+ <div class="divider"></div>
+ <div class="flex gap-10 items-start">
+ ${avatar(ME.name, ME.avatar, 40)}
+ <div style="flex:1"><textarea class="textarea" id="cBox" style="min-height:70px" placeholder="讨论代码…"></textarea>
+ <div class="text-right mt-10"><button class="btn btn-primary" id="sendC">发表评论</button></div></div>
+ </div>
+ </div>
+ </section>
+ </main>
+ </div>`;
+
+ $('#starBtn').onclick = async () => { await API.post('/repos/' + REPO.id + '/star'); load(REPO.id); };
+ if ($('#delBtn')) $('#delBtn').onclick = async () => {
+ if (!await confirmDialog('确定删除该仓库？此操作不可恢复。', { danger: true, okText: '删除' })) return;
+ await API.del('/repos/' + REPO.id); toast('已删除', 'ok'); location.href = 'dev.html';
+ };
+ if ($('#editBtn')) $('#editBtn').onclick = editRepo;
+ if ($('#addFile')) $('#addFile').onclick = () => fileEditor(null);
+ if ($('#replaceBtn')) $('#replaceBtn').onclick = replaceArchive;
+ $$('#tree .file-row').forEach(n => n.onclick = () => openFile(n.dataset.fid));
+ $('#sendC').onclick = sendComment;
+ bindDelComments();
+ if (REPO.files.length) openFile(REPO.files[0].id);
+ else if (REPO.github_url) $('#fileView').innerHTML =
+ `<div class="empty"><span class="empty-rule" aria-hidden="true"></span><b>代码托管在 GitHub 上</b>
+ <div class="hint mt-10">这个仓库没往站内传文件，点右上角「在 GitHub 打开」看源码。</div>
+ <a class="btn btn-primary mt-10" href="${esc(REPO.github_url)}" target="_blank" rel="noopener noreferrer">去 GitHub ↗</a></div>`;
+ } catch (e) { $('#wrap').innerHTML = emptyState('仓库不存在或加载失败：' + e.message); }
+}
+
+async function openFile(fid) {
+ try {
+ const r = await API.get('/repos/' + REPO.id + '/file/' + fid);
+ CURFILE = r.file;
+ $('#fileTitle').textContent = CURFILE.path;
+ if (CURFILE.is_binary) {
+ $('#fileView').innerHTML = /^image\//.test(CURFILE.mime || '')
+ ? `<div class="binary-view"><img src="${esc(CURFILE.raw_url)}" alt="${esc(CURFILE.path)}"></div>
+ <div class="hint mt-10">图片预览 · 原始大小 ${fmtSize(CURFILE.size)}</div>`
+ : `<div class="empty"><span class="empty-rule" aria-hidden="true"></span>这是二进制文件，浏览器里看不了，点右上「下载」保存后打开。</div>`;
+ } else {
+ $('#fileView').innerHTML = `<pre class="code">${esc(CURFILE.content || '（空文件）')}</pre>`;
+ }
+ const canEdit = ME && (REPO.author_id === ME.id || isAdmin());
+ $('#fileActions').innerHTML = `<a class="btn btn-sm" href="/api/repos/${REPO.id}/file/${fid}/download">下载</a>
+ ${canEdit ? `<button class="btn btn-sm" id="edF">编辑</button><button class="btn btn-sm btn-danger" id="rmF">删除</button>` : ''}`;
+ if ($('#edF')) $('#edF').onclick = () => fileEditor(CURFILE);
+ if ($('#rmF')) $('#rmF').onclick = async () => {
+ if (!await confirmDialog('删除文件 ' + CURFILE.path + '？', { danger: true, okText: '删除' })) return;
+ await API.del(`/repos/${REPO.id}/files/${fid}`); toast('已删除', 'ok'); load(REPO.id);
+ };
+ } catch (e) { toast(e.message, 'err'); }
+}
+
+/** 换一个压缩包，把仓库里的文件整体更新 */
+function replaceArchive() {
+ const m = openModal(modalHtml({
+ title: '用压缩包更新文件',
+ body: `<div class="hint mb-10">重新传一个 zip / tgz / 7z，会把这个仓库里的文件<b>整体替换</b>成新包里的内容，仓库名称、描述和评论都保留。</div>
+ <input class="input" id="ra_file" type="file" accept=".zip,.tgz,.tar.gz,.tar,.7z,.rar,.gz" data-no-draft>
+ <div class="hint mt-10">支持 zip / tgz / tar.gz / tar / 7z / rar，最大 <b>${LIMITS.archive_max_mb || 200}MB</b>；换包后会按新文件重新识别语言。</div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="ra_go">上传并替换</button>`
+ }), { draft: false });
+ $('#ra_go', m.el).onclick = async () => {
+ const file = $('#ra_file', m.el).files[0];
+ if (!file) return toast('请先选一个压缩包', 'err');
+ const b = $('#ra_go', m.el);
+ b.disabled = true; b.textContent = '正在解压…';
+ try {
+ const fd = new FormData(); fd.append('file', file);
+ const res = await fetch('/api/repos/' + REPO.id + '/from-archive', { method: 'POST', body: fd, credentials: 'same-origin' });
+ let d = {}; try { d = await res.json(); } catch (e) {}
+ if (!res.ok) throw new Error(d.error || '更新失败');
+ m.close(); toast(`已更新为 ${d.file_count} 个文件（${d.format}）`, 'ok');
+ load(REPO.id);
+ } catch (e) { toast(e.message, 'err'); b.disabled = false; b.textContent = '上传并替换'; }
+ };
+}
+
+function fileEditor(f) {
+ const isNew = !f;
+ const m = openModal(modalHtml({
+ title: isNew ? '添加文件' : '编辑文件', size: 'modal-lg',
+ body: `<div class="form-row"><label class="field">文件路径</label>
+ <input class="input" id="fp" value="${f ? esc(f.path) : ''}" ${isNew ? '' : 'readonly'} placeholder="src/main.py"></div>
+ <div class="form-row"><label class="field">内容</label>
+ <textarea class="textarea" id="fc" style="min-height:300px;font-family:Consolas,monospace">${f ? esc(f.content || '') : ''}</textarea></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }), { draftId: f ? 'file-' + f.id : 'new' });
+ $('#save', m.el).onclick = async () => {
+ const p = $('#fp', m.el).value.trim();
+ if (!p) return toast('文件路径不能为空', 'err');
+ try {
+ await API.post(`/repos/${REPO.id}/files`, { path: p, content: $('#fc', m.el).value });
+ m.clearDraft(); toast('已保存', 'ok'); m.close(); load(REPO.id);
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function editRepo() {
+ const m = openModal(modalHtml({
+ title: '编辑仓库信息',
+ body: `<div class="form-row"><label class="field">名称</label><input class="input" id="rn" value="${esc(REPO.name)}"></div>
+ <div class="form-row"><label class="field">语言（按文件自动识别，这里可补充）</label>
+ <input class="input" id="rl" value="${esc(REPO.manual_languages || '')}" placeholder="可留空">
+ <div class="hint">改完保存会按仓库里的文件重新识别，手填的值只作为额外标签；这里只回显你上次手填的内容。</div></div>
+ <div class="form-row"><label class="field">GitHub 仓库链接</label>
+ <input class="input" id="rg" type="url" value="${esc(REPO.github_url || '')}" placeholder="https://github.com/用户名/仓库名（可留空）">
+ <div class="hint">只收 github.com 的 https 链接；留空保存 = 移除链接。</div></div>
+ <div class="form-row"><label class="field">描述</label><textarea class="textarea" id="rd">${esc(REPO.description || '')}</textarea></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }), { draftId: 'repo-' + REPO.id });
+ $('#save', m.el).onclick = async () => {
+ try {
+ await API.put('/repos/' + REPO.id, {
+ name: $('#rn', m.el).value.trim(), language: $('#rl', m.el).value.trim(),
+ description: $('#rd', m.el).value, github_url: $('#rg', m.el).value.trim()
+ });
+ m.clearDraft(); toast('已保存', 'ok'); m.close(); load(REPO.id);
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+
+function commentHtml(c) {
+ const canDel = ME && (c.author_id === ME.id || isAdmin());
+ return `<div class="comment" data-cid="${c.id}">
+ ${avatar(c.author_name, c.author_avatar, 40)}
+ <div class="comment-main">
+ <div class="comment-head"><b>${esc(c.author_name || '匿名')}</b>${badgeRole(c.author_role)}<time>${fmtTime(c.created_at)}</time>
+ ${canDel ? `<span class="comment-actions"><button class="btn btn-sm btn-ghost" data-delc="${c.id}">删除</button></span>` : ''}</div>
+ <div class="comment-body">${esc(c.content)}</div>
+ </div></div>`;
+}
+function bindDelComments() {
+ $$('[data-delc]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除这条评论？', { danger: true, okText: '删除' })) return;
+ await API.del('/repos/comments/' + b.dataset.delc);
+ $(`.comment[data-cid="${b.dataset.delc}"]`)?.remove(); toast('已删除', 'ok');
+ });
+}
+async function sendComment() {
+ const box = $('#cBox'); const content = box.value.trim();
+ if (!content) return toast('评论不能为空', 'err');
+ try {
+ await API.post('/repos/' + REPO.id + '/comments', { content });
+ box.value = '';
+ if (window.Draft) Draft.clear(Draft.page() + '|输入框|cBox');
+ toast('已发布', 'ok'); load(REPO.id);
+ } catch (e) { toast(e.message, 'err'); }
+}
+</script>
+</body>
+</html>

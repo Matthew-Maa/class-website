@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>意见箱</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .code-box {
+ text-align: center; padding: 28px 20px; border-radius: 3px;
+ background: var(--surface-2); border-left: 3px solid var(--primary);
+ }
+ .code-box .code {
+ font-size: 2.1rem; font-weight: 800; letter-spacing: .18em;
+ color: var(--primary-ink); font-family: Consolas, monospace;
+ }
+ .fb-item { padding: 15px 18px; border-bottom: 1px solid var(--border); }
+ .fb-item:last-child { border-bottom: none; }
+ .fb-item.done { background: var(--surface-2); }
+ .fb-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+ .fb-body { white-space: pre-wrap; word-break: break-word; line-height: 1.7; }
+ .fb-reply {
+ margin-top: 10px; padding: 11px 14px; background: var(--success-soft);
+ border-left: 3px solid var(--success); border-radius: 0 10px 10px 0;
+ font-size: .92rem; white-space: pre-wrap; color: var(--text);
+ }
+ .anon-note {
+ background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+ border-radius: 3px; padding: 12px 15px; font-size: .88rem; color: var(--warn-ink);
+ margin-bottom: 16px; line-height: 1.7;
+ }
+
+ /* ---------------- 红箱子：意见箱的实体形象（纯 CSS，不用图片） ---------------- */
+ .fbx-wrap{display:flex;justify-content:center;padding:6px 0 2px}
+ .fbx{
+ position:relative;width:190px;height:150px;
+ perspective:600px;cursor:default;
+ }
+ /* 箱体：正面 + 侧面，做出厚度 */
+ .fbx-body{
+ position:absolute;left:18px;right:18px;bottom:16px;height:104px;
+ /* 2026-11-19：不用渐变（站内红线：页面里不写装饰性渐变），
+ 改用实色 + 内阴影做出箱体的厚度感 */
+ background:#b8332a;
+ border-top:2px solid #d4503f;
+ border-bottom:3px solid #7d1f16;
+ border-radius:4px;
+ box-shadow:0 16px 30px -18px rgba(120,20,10,.75), inset 0 -14px 24px -14px rgba(0,0,0,.45);
+ display:grid;place-items:center;
+ }
+ /* 箱体上的一道压边 */
+ .fbx-body::before{
+ content:"";position:absolute;left:0;right:0;top:14px;height:2px;
+ background:rgba(255,255,255,.18);
+ }
+ /* 投递口 */
+ .fbx-slot{
+ position:absolute;left:34px;right:34px;top:44px;height:9px;
+ background:#4a0f09;border-radius:5px;
+ box-shadow:inset 0 2px 4px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.16);
+ z-index:3;
+ }
+ /* 盖板：投递时抬起 */
+ .fbx-lid{
+ position:absolute;left:12px;right:12px;bottom:112px;height:22px;
+ background:#c94436;
+ border-radius:4px 4px 2px 2px;
+ transform-origin:center bottom;
+ transition:transform .28s cubic-bezier(.2,.8,.2,1);
+ box-shadow:0 6px 12px -8px rgba(0,0,0,.6);
+ z-index:4;
+ }
+ .fbx.open .fbx-lid{transform:rotateX(-52deg) translateY(-3px)}
+ /* 箱体上的「意见箱」三个字 */
+ .fbx-label{
+ font-family:"Noto Serif SC","Songti SC",serif;
+ font-size:23px;font-weight:700;letter-spacing:.22em;
+ color:#ffe9c9;text-shadow:0 1px 0 rgba(0,0,0,.35);
+ margin-top:16px;
+ }
+ /* 底座阴影 */
+ .fbx::after{
+ content:"";position:absolute;left:26px;right:26px;bottom:6px;height:10px;
+ background:rgba(0,0,0,.22);filter:blur(4px);border-radius:50%;
+ }
+ /* 投递时箱子被撞一下 */
+ @keyframes fbxKnock{
+ 0%{transform:translateY(0)} 30%{transform:translateY(3px) rotate(-1deg)}
+ 60%{transform:translateY(1px) rotate(.8deg)} 100%{transform:translateY(0)}
+ }
+ .fbx.knock{animation:fbxKnock .42s ease-out}
+
+ /* 飞进去的那张纸 */
+ .fbx-note{
+ position:fixed;z-index:400;width:74px;height:92px;
+ background:#faf5e9;
+ border:1px solid rgba(120,100,70,.5);
+ border-radius:2px;
+ box-shadow:0 10px 22px -12px rgba(0,0,0,.6);
+ pointer-events:none;
+ transition:transform .62s cubic-bezier(.45,.05,.55,.95), opacity .62s;
+ }
+ /* 纸上的几行字（抽象笔触）：用一条实线 + 三个投影叠出四行，不用渐变 */
+ .fbx-note::before{
+ content:"";position:absolute;left:10px;right:10px;top:18px;height:2px;
+ background:rgba(90,74,52,.42);
+ box-shadow:0 7px 0 rgba(90,74,52,.42), 0 14px 0 rgba(90,74,52,.42), 0 21px 0 rgba(90,74,52,.42);
+ }
+
+ /* 进度条：提交后给出「走到哪一步」 */
+ .fb-steps{display:flex;align-items:flex-start;gap:0;margin:20px 0 4px}
+ .fb-step{flex:1;text-align:center;position:relative;font-size:.78rem;color:var(--muted)}
+ .fb-step .dot{
+ width:26px;height:26px;border-radius:50%;margin:0 auto 7px;
+ display:grid;place-items:center;font-size:.8rem;font-weight:700;
+ border:1px solid var(--border-strong);background:var(--card);color:var(--muted);
+ }
+ .fb-step.done .dot{background:var(--success);border-color:var(--success);color:#fff}
+ .fb-step.now .dot{border-color:var(--primary);color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent)}
+ .fb-step.done,.fb-step.now{color:var(--text)}
+ /* 连线 */
+ .fb-step+.fb-step::before{
+ content:"";position:absolute;left:-50%;top:13px;width:100%;height:1px;
+ background:var(--border-strong);
+ }
+ .fb-step.done::before,.fb-step.now::before{background:var(--success)}
+ @media (prefers-reduced-motion: reduce){
+ .fbx-note{transition:none}
+ .fbx.knock{animation:none}
+ }
+</style>
+</head>
+<body>
+<div class="container" style="max-width:880px">
+ <div class="page-head">
+ <div><h1>意见箱</h1></div>
+ </div>
+ <div class="tabs" id="tabs">
+ <button class="tab on" data-tab="write">我要提意见</button>
+ <button class="tab" data-tab="query">查询进度</button>
+ <button class="tab hidden" data-tab="manage" id="tabManage">管理</button>
+ </div>
+ <div id="view"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let TAB = param('tab') || 'write';
+let ADMIN = false;
+
+(async function () {
+ // 意见箱对所有人开放（无需登录即可匿名提交/查询），管理页仍仅管理员可见
+ await initLayout('feedback', { requireAuth: false });
+ ADMIN = isAdmin();
+ if (ADMIN) { $('#tabManage').classList.remove('hidden'); $('#tabManage').innerHTML = '管理'; }
+ $$('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+ switchTab(TAB);
+})();
+
+function switchTab(t) {
+ if (t === 'manage' && !ADMIN) t = 'write'; // 非管理员看不到管理页
+ TAB = t;
+ $$('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+ history.replaceState(null, '', 'feedback.html?tab=' + t);
+ if (t === 'write') renderWrite();
+ else if (t === 'query') renderQuery();
+ else renderManage();
+}
+
+/* ----------------------------- 提意见 ----------------------------- */
+function renderWrite() {
+ $('#view').innerHTML = `
+ <div class="anon-note">
+ <b>完全匿名</b>：系统不会记录你的姓名、学号等任何身份信息。
+ 提交后会生成一个<b>查询码</b>，请自行保存，凭它可查看处理进度与回复。
+ </div>
+ <div class="fbx-wrap">
+ <div class="fbx" id="fbx" aria-hidden="true">
+ <div class="fbx-lid"></div>
+ <div class="fbx-body"><span class="fbx-label">意见箱</span></div>
+ <div class="fbx-slot"></div>
+ </div>
+ </div>
+ <div class="card card-pad">
+ <div class="form-row"><label class="field">类别</label>
+ <select class="select" id="fb_cat">
+ <option>建议</option><option>投诉</option><option>表扬</option><option>其他</option>
+ </select></div>
+ <div class="form-row"><label class="field">内容 <span class="req">*</span></label>
+ <textarea class="textarea" id="fb_content" style="min-height:200px"
+ placeholder="请具体描述你的想法，比如：希望班级增加…／关于XX活动我建议…"></textarea>
+ <div class="hint"><span id="fb_count">0</span> / 5000 字</div></div>
+ <div class="form-row"><label class="field">联系方式（可选）</label>
+ <input class="input" id="fb_contact" placeholder="留空即完全匿名；填写则便于班委进一步沟通">
+ <div class="hint">建议留空以保护隐私，通过查询码查看回复即可。</div></div>
+ <button class="btn btn-primary btn-lg btn-block" id="fb_submit">匿名提交</button>
+ </div>`;
+ const ta = $('#fb_content');
+ ta.addEventListener('input', () => $('#fb_count').textContent = ta.value.length);
+ $('#fb_submit').onclick = submitFeedback;
+}
+
+/**
+ * 把一张纸「投进」红箱子（2026-11-19）
+ * 从输入框位置飞向投递口：边飞边缩小、翻转，箱子盖抬起、被撞一下。
+ * 全程 620ms；系统开了「减少动态效果」就直接跳过，只留箱子本身。
+ */
+function dropNoteIntoBox() {
+ return new Promise(resolve => {
+ const box = document.getElementById('fbx');
+ const ta = document.getElementById('fb_content');
+ const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if (!box || !ta || reduce) { if (box) { box.classList.add('open'); setTimeout(() => box.classList.remove('open'), 500); } return setTimeout(resolve, 120); }
+
+ const from = ta.getBoundingClientRect();
+ const slot = box.querySelector('.fbx-slot').getBoundingClientRect();
+ const note = document.createElement('div');
+ note.className = 'fbx-note';
+ note.style.left = (from.left + from.width / 2 - 37) + 'px';
+ note.style.top = (from.top + Math.min(60, from.height / 2)) + 'px';
+ document.body.appendChild(note);
+
+ const dx = (slot.left + slot.width / 2) - (from.left + from.width / 2);
+ const dy = (slot.top + slot.height / 2) - (from.top + Math.min(60, from.height / 2));
+
+ /* 下一帧再改 transform，才能触发过渡 */
+ requestAnimationFrame(() => {
+  note.style.transform = `translate(${dx}px, ${dy}px) scale(.34) rotate(14deg)`;
+  note.style.opacity = '0.15';
+  box.classList.add('open');
+ });
+ setTimeout(() => {
+  box.classList.add('knock');
+  setTimeout(() => box.classList.remove('knock'), 440);
+ }, 560);
+ setTimeout(() => {
+  note.remove();
+  box.classList.remove('open');
+  resolve();
+ }, 680);
+ });
+}
+
+async function submitFeedback() {
+ const content = $('#fb_content').value.trim();
+ if (!content) return toast('内容不能为空', 'err');
+ const btn = $('#fb_submit'); btn.disabled = true; btn.textContent = '提交中…';
+ try {
+ const r = await API.post('/feedback', {
+ category: $('#fb_cat').value, content, contact: $('#fb_contact').value.trim()
+ });
+ /* 先播「把纸投进箱子」的动画，再给查询码 —— 顺序反了就没有投递的感觉 */
+ await dropNoteIntoBox();
+ $('#view').innerHTML = `
+ <div class="card card-pad">
+ <div class="code-box">
+ <div style="font-size:1.05rem;font-weight:700;margin-bottom:6px">已投进意见箱</div>
+ <div class="muted small mb-16">请务必保存下面的查询码，凭它查看处理进度</div>
+ <div class="code" id="codeText">${esc(r.code)}</div>
+ <button class="btn mt-16" id="copyCode">复制查询码</button>
+ </div>
+ <div class="fb-steps">
+ <div class="fb-step done"><div class="dot"></div>已投递</div>
+ <div class="fb-step now"><div class="dot">2</div>班委查看</div>
+ <div class="fb-step"><div class="dot">3</div>已回复</div>
+ </div>
+ <div class="muted small text-center" style="margin-top:6px">
+ 班委处理后会在这里和「查询进度」里显示答复，随时可以拿查询码回来看。
+ </div>
+ <div class="mt-24 text-center">
+ <button class="btn" id="againBtn">再提一条</button>
+ <button class="btn btn-primary" id="goQuery">去查询进度</button>
+ </div>
+ </div>`;
+ $('#copyCode').onclick = () => {
+ navigator.clipboard?.writeText(r.code).then(() => toast('已复制', 'ok'), () => toast('请手动记录：' + r.code));
+ };
+ $('#againBtn').onclick = () => renderWrite();
+ $('#goQuery').onclick = () => switchTab('query');
+ toast('提交成功', 'ok');
+ } catch (e) {
+ toast(e.message, 'err');
+ btn.disabled = false; btn.textContent = '匿名提交';
+ }
+}
+
+/* ----------------------------- 查进度 ----------------------------- */
+function renderQuery() {
+ $('#view').innerHTML = `
+ <div class="card card-pad">
+ <div class="form-row"><label class="field">输入你的查询码</label>
+ <input class="input" id="q_code" placeholder="6 位查询码，如 A3K7M9" style="text-transform:uppercase;letter-spacing:.15em;font-family:Consolas,monospace;font-size:1.1rem"></div>
+ <button class="btn btn-primary btn-block" id="q_btn">查询</button>
+ </div>
+ <div id="qResult" class="mt-16"></div>`;
+ $('#q_btn').onclick = doQuery;
+ $('#q_code').addEventListener('keydown', e => { if (e.key === 'Enter') doQuery(); });
+}
+
+async function doQuery() {
+ const code = $('#q_code').value.trim().toUpperCase();
+ if (!code) return toast('请输入查询码', 'err');
+ try {
+ const r = await API.get('/feedback/query?code=' + encodeURIComponent(code));
+ const f = r.item;
+ $('#qResult').innerHTML = `
+ <div class="card card-pad">
+ <div class="fb-head">
+ <span class="tag">${esc(f.category)}</span>
+ ${f.status === 'done' ? '<span class="badge badge-success"> 已处理</span>' : '<span class="badge badge-warn">待处理</span>'}
+ <span class="muted small">提交于 ${fmtFull(f.created_at)}</span>
+ </div>
+ <div class="fb-body">${esc(f.content)}</div>
+ ${f.reply ? `<div class="fb-reply"><b>班委回复：</b><br>${esc(f.reply)}</div>`
+ : '<div class="muted small mt-16">管理员尚未回复，请稍后再来看看～</div>'}
+ </div>`;
+ } catch (e) {
+ $('#qResult').innerHTML = `<div class="card card-pad text-center muted">${esc(e.message)}</div>`;
+ }
+}
+
+/* ----------------------------- 管理 ----------------------------- */
+let MFILTER = 'pending';
+async function renderManage() {
+ $('#view').innerHTML = loadingState();
+ try {
+ const s = await API.get('/feedback/stats');
+ const r = await API.get('/feedback' + qs({ status: MFILTER }));
+ const items = r.items || [];
+ $('#view').innerHTML = `
+ <div class="filter-bar">
+ <button class="chip ${MFILTER === 'pending' ? 'on' : ''}" data-s="pending">待处理<span class="n">${s.pending}</span></button>
+ <button class="chip ${MFILTER === 'done' ? 'on' : ''}" data-s="done">已处理<span class="n">${s.done}</span></button>
+ <button class="chip ${MFILTER === '' ? 'on' : ''}" data-s="">全部<span class="n">${s.total}</span></button>
+ </div>
+ <div class="card">${items.length ? items.map(fbRow).join('') : emptyState('这里空空如也')}</div>`;
+ $$('#view .chip').forEach(b => b.onclick = () => { MFILTER = b.dataset.s; renderManage(); });
+ bindManage();
+ } catch (e) { $('#view').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function fbRow(f) {
+ return `<div class="fb-item ${f.status === 'done' ? 'done' : ''}" data-id="${f.id}">
+ <div class="fb-head">
+ <span class="tag">${esc(f.category)}</span>
+ ${f.status === 'done' ? '<span class="badge badge-success">已处理</span>' : '<span class="badge badge-warn">待处理</span>'}
+ <span class="muted small">#${f.id} · 查询码 ${esc(f.code)} · ${fmtFull(f.created_at)}</span>
+ ${f.contact ? `<span class="badge badge-primary">留了联系方式：${esc(f.contact)}</span>` : '<span class="badge">完全匿名</span>'}
+ </div>
+ <div class="fb-body">${esc(f.content)}</div>
+ ${f.reply ? `<div class="fb-reply"><b>回复：</b><br>${esc(f.reply)}</div>` : ''}
+ <div class="mt-10 flex gap-6 wrap">
+ <button class="btn btn-sm btn-primary" data-reply="${f.id}">${f.reply ? '修改回复' : '回复'}</button>
+ <button class="btn btn-sm" data-toggle="${f.id}" data-st="${f.status}">${f.status === 'done' ? '标为待处理' : '标为已处理'}</button>
+ <button class="btn btn-sm btn-danger" data-del="${f.id}">删除</button>
+ </div>
+ </div>`;
+}
+
+function bindManage() {
+ $$('[data-reply]').forEach(b => b.onclick = () => {
+ const id = +b.dataset.reply;
+ const m = openModal(modalHtml({
+ title: '回复意见 #' + id,
+ body: `<div class="form-row"><label class="field">回复内容（会展示给提交者，凭查询码可见）</label>
+ <textarea class="textarea" id="rp" style="min-height:140px"></textarea></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存并标记已处理</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ try {
+ await API.post('/feedback/' + id + '/status', { status: 'done', reply: $('#rp', m.el).value });
+ toast('已回复', 'ok'); m.close(); renderManage();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+ });
+ $$('[data-toggle]').forEach(b => b.onclick = async () => {
+ const next = b.dataset.st === 'done' ? 'pending' : 'done';
+ await API.post('/feedback/' + b.dataset.toggle + '/status', { status: next });
+ toast('已更新', 'ok'); renderManage();
+ });
+ $$('[data-del]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('确定删除这条意见？', { danger: true, okText: '删除' })) return;
+ await API.del('/feedback/' + b.dataset.del); toast('已删除', 'ok'); renderManage();
+ });
+}
+</script>
+</body>
+</html>

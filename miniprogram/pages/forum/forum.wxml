@@ -1,0 +1,41 @@
+<view class="page">
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+  <view wx:elif="{{err}}" class="card card-pad">
+    <view class="bold danger">加载失败</view>
+    <view class="muted small mt-8">{{err}}</view>
+    <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+  </view>
+
+  <view wx:elif="{{!items.length}}" class="empty">
+    <view class="ico">💬</view>
+    论坛还没有分区
+  </view>
+
+  <block wx:else>
+    <view
+      wx:for="{{items}}"
+      wx:key="id"
+      class="card sec"
+      data-id="{{item.id}}"
+      data-name="{{item.name}}"
+      bindtap="open"
+    >
+      <view class="sec-ico">{{item.icon}}</view>
+      <view class="grow">
+        <view class="sec-name">
+          {{item.name}}
+          <text wx:if="{{item.locked}}" class="badge ml-8">已锁定</text>
+        </view>
+        <view wx:if="{{item.desc}}" class="faint tiny mt-8 ellipsis">{{item.desc}}</view>
+        <view wx:if="{{item.lastTitle}}" class="muted small mt-8 ellipsis">最新：{{item.lastTitle}}</view>
+      </view>
+      <view class="sec-right">
+        <view class="sec-count">{{item.count}}</view>
+        <view class="faint tiny">{{item.lastTime}}</view>
+      </view>
+    </view>
+  </block>
+
+</view>

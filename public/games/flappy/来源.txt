@@ -1,0 +1,18 @@
+游戏：Flappy Bird · 小鸟飞
+来源仓库：https://github.com/omariosouto/flappy-bird-devsoutinho
+原作者：Mario Souto (DevSoutinho)
+许可证：MIT（原文见本目录 LICENSE.md）
+下载版本：master @ 40bdef561865
+下载日期：2026-11-06
+下载地址：https://codeload.github.com/omariosouto/flappy-bird-devsoutinho/tar.gz/refs/heads/master
+
+本目录是上述开源项目的本地副本，只做了下面这些「能在断网环境里玩、看得懂」的改动，
+游戏逻辑本身一行没改。按许可证要求保留原版权声明与许可证原文。
+
+本地化改动：
+  1. index.html：去掉 Google Fonts 的 preconnect 与 stylesheet 两个外链，改走系统字体；底部注入中文玩法提示条与返回链接
+  2. jogo.js：画布字体由在线 VT323 改成系统等宽字体（离线不缺字）
+  3. efeitos/ 只保留代码实际用到的 hit.wav；删掉教程目录 arquivos_iniciais/ 与 .DS_Store
+  4. sprites.png、LICENSE.md 原样保留
+
+本文件由 tools/build_games.js 依据 server/builtin_games.js 自动生成，请勿手工编辑。

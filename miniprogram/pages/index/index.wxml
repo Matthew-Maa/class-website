@@ -1,0 +1,75 @@
+<view class="page page-tab">
+
+  <!-- 站点头 -->
+  <view class="hero">
+    <view class="hero-title">{{settings.site_name || '班级空间'}}</view>
+    <view class="hero-sub">{{settings.site_subtitle || '示例班级 · 班级空间'}}</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+  <view wx:elif="{{err}}" class="card card-pad">
+    <view class="bold danger">加载失败</view>
+    <view class="muted small mt-8">{{err}}</view>
+    <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+  </view>
+
+  <block wx:else>
+
+    <!-- 头条通知 -->
+    <view wx:if="{{notice}}" class="notice-bar" bindtap="openNotice" data-id="{{notice.id}}">
+      <view class="nb-ico">📢</view>
+      <view class="grow">
+        <view class="nb-title ellipsis">{{notice.title}}</view>
+        <view class="faint tiny mt-8 ellipsis">{{notice.summary}}</view>
+      </view>
+      <view class="cell-arrow">›</view>
+    </view>
+
+    <!-- 快捷入口 -->
+    <view class="card card-pad mt-20">
+      <view class="grid4">
+        <view
+          wx:for="{{entries}}"
+          wx:key="key"
+          class="entry"
+          data-key="{{item.key}}"
+          data-tab="{{item.tab}}"
+          bindtap="go"
+        >
+          <view class="entry-ico">{{item.ico}}</view>
+          <view class="entry-label">{{item.label}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 班级风采 -->
+    <view wx:if="{{photos.length}}" class="mt-24">
+      <view class="sec-head">
+        <view class="t">班级风采</view>
+        <view class="more" data-key="gallery" data-tab="{{true}}" bindtap="go">查看全部 ›</view>
+      </view>
+      <scroll-view scroll-x class="hscroll" enable-flex show-scrollbar="{{false}}">
+        <view class="hscroll-inner">
+          <view
+            wx:for="{{photos}}"
+            wx:key="id"
+            class="photo"
+            data-i="{{index}}"
+            bindtap="preview"
+          >
+            <image class="photo-img" src="{{item.url}}" mode="aspectFill" lazy-load />
+            <view class="photo-t ellipsis">{{item.title}}</view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 未登录提示 -->
+    <view class="card card-pad mt-24 tip-card">
+      <view class="muted small">通知、相册无需登录即可浏览；代办、论坛、作品、资料需要登录。</view>
+      <view class="btn btn-primary btn-sm mt-16" data-key="me" data-tab="{{true}}" bindtap="go">去登录 / 我的</view>
+    </view>
+
+  </block>
+</view>

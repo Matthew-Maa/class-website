@@ -1,0 +1,20 @@
+.d-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.d-body {
+  font-size: 29rpx;
+  line-height: 1.85;
+  color: var(--text);
+}
+.att {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 22rpx 0;
+  border-top: 2rpx solid var(--line-2);
+  font-size: 27rpx;
+}
+.att:first-of-type { border-top: none; }
+.att-ico { font-size: 32rpx; }

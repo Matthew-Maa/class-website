@@ -1,0 +1,33 @@
+<view class="page">
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+  <view wx:elif="{{err}}" class="card card-pad">
+    <view class="bold danger">加载失败</view>
+    <view class="muted small mt-8">{{err}}</view>
+    <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+  </view>
+
+  <view wx:elif="{{!items.length}}" class="empty">
+    <view class="ico">📄</view>
+    这个分区还没有帖子
+  </view>
+
+  <block wx:else>
+    <view wx:for="{{items}}" wx:key="id" class="card post-row" data-id="{{item.id}}" bindtap="open">
+      <view class="row gap-12">
+        <text wx:if="{{item.pinned}}" class="badge badge-primary">置顶</text>
+        <text wx:if="{{item.locked}}" class="badge">锁定</text>
+        <text class="pr-title grow clamp-2">{{item.title}}</text>
+      </view>
+      <view class="row gap-16 mt-12 faint tiny">
+        <text>{{item.author}}</text>
+        <text>{{item.time}}</text>
+        <text class="grow"></text>
+        <text>{{item.views}} 浏览</text>
+        <text>{{item.replies}} 回复</text>
+      </view>
+    </view>
+  </block>
+
+</view>

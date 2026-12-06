@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CTF 靶场</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .ch { padding: 14px 16px; border-radius: 3px; border: 1px solid var(--border, #e5e7eb); margin-bottom: 10px; }
+ .ch.solved { border-color: rgba(22,163,74,.45); background: rgba(22,163,74,.06); }
+ .ch-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+ .ch-title { font-weight: 700; }
+ .ch-body { margin-top: 10px; }
+ .ch-desc { white-space: pre-wrap; font-size: 14px; line-height: 1.65; }
+ .hint-box { margin-top: 10px; font-size: 13px; }
+ .hint-line { padding: 8px 10px; background: var(--panel-2, rgba(127,127,127,.07)); border-radius: 3px; margin-top: 6px; white-space: pre-wrap; }
+ .ch-foot { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+ .score-big { font-size: 30px; font-weight: 800; color: var(--primary); line-height: 1.1; }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>CTF 靶场</h1>
+ </div>
+ <div class="btn-group" id="adminBar" style="display:none">
+ <button class="btn" id="adminBtn">管理题目</button>
+ </div>
+ </div>
+
+ <div class="grid grid-2 mb-16" style="align-items:start">
+ <div class="card card-pad">
+ <div class="muted small">我的得分</div>
+ <div class="score-big"><span id="myScore">0</span> <span class="muted" style="font-size:15px">/ <span id="totalScore">0</span></span></div>
+ <div class="muted small mt-10" id="solvedCount">已解 0 题</div>
+ </div>
+ <div class="card card-pad">
+ <div class="muted small mb-10">排行榜</div>
+ <div id="board"><div class="muted small">还没有人得分</div></div>
+ </div>
+ </div>
+
+ <div class="card card-pad mb-16">
+ <div class="form-inline">
+ <select class="select" id="fCat" style="width:auto">
+ <option value="">全部分类</option><option>Web</option><option>Misc</option><option>Crypto</option>
+ </select>
+ <label class="flex items-center gap-6 small" style="cursor:pointer;white-space:nowrap">
+ <input type="checkbox" id="fUnsolved"> 只看没做出来的
+ </label>
+ </div>
+ </div>
+
+ <div id="listWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+// ME 由 common.js 统一声明
+let CH = [], IS_ADMIN = false;
+
+(async function () {
+ const lay = await initLayout('ctf', { requireAuth: true });
+ ME = lay && lay.me;
+ IS_ADMIN = !!(ME && (ME.role === 'admin' || ME.role === 'superadmin'));
+ if (IS_ADMIN) {
+ $('#adminBar').style.display = '';
+ $('#adminBtn').onclick = adminPanel;
+ }
+ await load();
+ $('#fCat').onchange = render;
+ $('#fUnsolved').onchange = render;
+})();
+
+async function load() {
+ try {
+ const r = await API.get('/ctf/challenges');
+ CH = r.items || [];
+ $('#myScore').textContent = r.myScore || 0;
+ $('#totalScore').textContent = r.totalScore || 0;
+ $('#solvedCount').textContent = '已解 ' + (r.solvedCount || 0) + ' / ' + CH.length + ' 题';
+ render();
+ await loadBoard();
+ } catch (e) { $('#listWrap').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+async function loadBoard() {
+ try {
+ const r = await API.get('/ctf/board');
+ const list = (r.items || []).slice(0, 10);
+ if (!list.length) { $('#board').innerHTML = '<div class="muted small">还没有人得分，第一个做出来的就是你</div>'; return; }
+ $('#board').innerHTML = list.map((u, i) => `
+ <div class="flex justify-between" style="padding:4px 0;font-size:14px">
+ <span>${i + 1}. ${esc(u.name)}</span>
+ <span><b>${u.score}</b> 分 · ${u.solved} 题</span>
+ </div>`).join('');
+ } catch (e) { /* ignore */ }
+}
+
+function render() {
+ const cat = $('#fCat').value;
+ const un = $('#fUnsolved').checked;
+ const list = CH.filter(c => (!cat || c.category === cat) && (!un || !c.solved));
+ if (!list.length) { $('#listWrap').innerHTML = emptyState('这个分类下还没有题'); return; }
+ $('#listWrap').innerHTML = list.map(c => `
+ <div class="ch ${c.solved ? 'solved' : ''}" data-id="${c.id}">
+ <div class="ch-head">
+ <span class="badge ${c.solved ? 'badge-primary' : ''}">${esc(c.category)}</span>
+ <span class="ch-title">${esc(c.title)}</span>
+ <span class="badge">${esc(c.difficulty)}</span>
+ <span class="badge badge-accent">${c.points} 分</span>
+ <span class="badge">${esc(c.code)}</span>
+ ${c.solved ? '<span class="badge badge-primary">已解</span>' : ''}
+ </div>
+ <div class="ch-body">
+ <div class="ch-desc">${esc(c.description || '')}</div>
+ ${c.hint_lines ? `<div class="hint-box">
+ <button class="btn btn-sm" data-hint="${c.id}">看提示（共 ${c.hint_lines} 条，一层层来）</button>
+ <div id="hint-${c.id}"></div></div>` : ''}
+ <div class="ch-foot">
+ <input class="input" style="flex:1;min-width:200px" id="flag-${c.id}" placeholder="把 flag 粘进来，比如 flag{...}">
+ <button class="btn btn-primary" data-submit="${c.id}">提交</button>
+ </div>
+ </div>
+ </div>`).join('');
+
+ $$('[data-submit]').forEach(b => b.onclick = () => submit(+b.dataset.submit));
+ $$('[data-hint]').forEach(b => b.onclick = () => showHint(+b.dataset.hint, b.dataset.hint ? b : b));
+}
+
+let hintShown = {};
+async function showHint(id) {
+ const c = CH.find(x => x.id === id);
+ if (!c) return;
+ const next = (hintShown[id] || 0) + 1;
+ try {
+ const r = await API.get('/ctf/challenges/' + id + '/hint?level=' + next);
+ hintShown[id] = r.level;
+ $('#hint-' + id).innerHTML = r.lines.map((l, i) =>
+ `<div class="hint-line"><b>提示 ${i + 1}：</b>${esc(l)}</div>`).join('') +
+ (r.hasMore ? '' : '<div class="muted small mt-10">提示看完了，剩下靠自己。</div>');
+ } catch (e) { toast(e.message, 'err'); }
+}
+
+async function submit(id) {
+ const inp = $('#flag-' + id);
+ const flag = (inp.value || '').trim();
+ if (!flag) return toast('先把 flag 填上', 'err');
+ try {
+ const r = await API.post('/ctf/challenges/' + id + '/submit', { flag });
+ if (r.correct) { toast('对了！+' + r.points + ' 分', 'ok'); inp.value = ''; await load(); }
+ else toast(r.hint || '不对，再想想', 'err');
+ } catch (e) { toast(e.message, 'err'); }
+}
+
+async function adminPanel() {
+ let all = { challenges: [], solves: [] };
+ try { all = await API.get('/ctf/admin/challenges'); } catch (e) { return toast(e.message, 'err'); }
+ const m = openModal(modalHtml({
+ title: 'CTF 题目管理', size: 'modal-lg',
+ body: `
+ <div class="table-wrap" style="max-height:40vh;overflow:auto">
+ <table class="tbl"><thead><tr><th>代号</th><th>标题</th><th>分类</th><th>分</th><th>提交次数</th><th></th></tr></thead>
+ <tbody>${(all.challenges || []).map(c => {
+ const tries = (all.solves || []).filter(s => s.challenge_id === c.id).length;
+ return `<tr><td>${esc(c.code)}</td><td>${esc(c.title)}</td><td>${esc(c.category)}</td>
+ <td>${c.points}</td><td>${tries}</td>
+ <td><button class="btn btn-sm btn-danger" data-del="${c.id}">删</button></td></tr>`;
+ }).join('') || '<tr><td colspan="6" class="muted">还没有题</td></tr>'}</tbody></table>
+ </div>
+ <h4 style="margin:16px 0 8px">加一道题</h4>
+ <div class="grid grid-2" style="gap:8px">
+ <input class="input" id="c_code" placeholder="代号，如 web01">
+ <input class="input" id="c_title" placeholder="标题">
+ <select class="select" id="c_cat"><option>Web</option><option>Misc</option><option>Crypto</option></select>
+ <input class="input" id="c_points" type="number" value="100" placeholder="分值">
+ </div>
+ <div class="form-row mt-10"><textarea class="textarea" id="c_desc" style="min-height:80px" placeholder="题面：给玩家看什么"></textarea></div>
+ <div class="form-row"><textarea class="textarea" id="c_hint" style="min-height:60px" placeholder="提示，一行一条"></textarea></div>
+ <div class="form-row"><input class="input" id="c_flag" placeholder="flag 原文（只用来算摘要，库里不存明文）"></div>
+ <button class="btn btn-primary mt-10" id="addCh">加进去</button>`,
+ foot: `<button class="btn" data-close>关闭</button>`
+ }));
+ $$('[data-del]', m.el).forEach(b => b.onclick = async () => {
+ if (!confirm('删掉这道题？提交记录也会一起没。')) return;
+ try { await API.del('/ctf/admin/challenges/' + b.dataset.del); toast('已删除', 'ok'); m.close(); await load(); adminPanel(); }
+ catch (e) { toast(e.message, 'err'); }
+ });
+ $('#addCh', m.el).onclick = async () => {
+ try {
+ await API.post('/ctf/admin/challenges', {
+ code: $('#c_code', m.el).value.trim(), title: $('#c_title', m.el).value.trim(),
+ category: $('#c_cat', m.el).value, points: Number($('#c_points', m.el).value) || 100,
+ description: $('#c_desc', m.el).value, hint: $('#c_hint', m.el).value,
+ flag: $('#c_flag', m.el).value.trim()
+ });
+ toast('已加题', 'ok'); m.close(); await load();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

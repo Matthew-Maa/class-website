@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>作品交流</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .work-cover .type-tag { position: absolute; top: 9px; left: 9px; background: rgba(0, 0, 0, .55); color: #fff; padding: 2px 8px; border-radius: 2px; font-size: .75rem; }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>作品交流区</h1></div>
+ <button class="btn btn-primary" id="uploadBtn">＋ 上传作品</button>
+ </div>
+ <div class="filter-bar" id="filterBar"></div>
+ <div id="listWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let CATS = [], CUR = param('cat') || '', ALL = false;
+(async function () {
+ await initLayout('works', { requireAuth: true });
+ if (isAdmin()) ALL = true;
+ $('#uploadBtn').onclick = () => uploadWork();
+ await load();
+})();
+
+async function load() {
+ $('#listWrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/works' + qs({ category: CUR, all: ALL ? '1' : '' }));
+ CATS = r.categories || [];
+ const items = r.items || [];
+ // 分类条
+ $('#filterBar').innerHTML = `<button class="chip ${!CUR ? 'on' : ''}" data-cat="">全部</button>` +
+ CATS.map(c => `<button class="chip ${CUR === c ? 'on' : ''}" data-cat="${c}">${c}</button>`).join('') +
+ (isAdmin() ? `<label class="flex items-center gap-6 small" style="margin-left:auto"><input type="checkbox" id="seeAll" ${ALL ? 'checked' : ''}> 显示待审核/封禁</label>` : '');
+ $$('#filterBar .chip').forEach(c => c.onclick = () => { CUR = c.dataset.cat; load(); });
+ if ($('#seeAll')) $('#seeAll').onchange = e => { ALL = e.target.checked; load(); };
+
+ if (!items.length) { $('#listWrap').innerHTML = emptyState('还没有作品，快来发布第一个吧！'); return; }
+ $('#listWrap').innerHTML = `<div class="grid grid-3">${items.map(w => `
+ <div class="card card-hover work-card" data-id="${w.id}">
+ <div class="work-cover">
+ ${w.cover || (w.file_type === 'image' && w.url)
+ ? `<img src="${esc(w.cover || w.url)}" alt="${esc(w.title)}" loading="lazy">`
+ : `<div class="placeholder">${catIcon(w.category)}</div>`}
+ <span class="type-tag">${esc(w.category)}</span>
+ ${isAdmin() && w.status !== 'approved' ? `<span class="type-tag" style="left:auto;right:9px;background:${w.status === 'banned' ? '#b91c1c' : '#b45309'}">${w.status === 'banned' ? '已封禁' : '待审核'}</span>` : ''}
+ </div>
+ <div class="work-body">
+ <h3 class="truncate">${esc(w.title)}</h3>
+ <div class="desc">${esc(w.description || '')}</div>
+ <div class="work-foot">
+ <span class="flex items-center gap-6">${avatar(w.author_name, w.author_avatar, 24)} ${esc(w.author_name || '匿名')}</span>
+ <span>${w.like_count} · ${w.comment_count}</span>
+ </div>
+ </div>
+ </div>`).join('')}</div>`;
+ $$('.work-card').forEach(c => c.onclick = () => location.href = 'work.html?id=' + c.dataset.id);
+ } catch (e) { $('#listWrap').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+function catIcon(c) { return c || '作品'; }
+
+function uploadWork() {
+ const m = openModal(modalHtml({
+ title: '上传作品', size: 'modal-lg',
+ body: `
+ <div class="form-row"><label class="field">标题 <span class="req">*</span></label>
+ <input class="input" id="w_title"></div>
+ <div class="form-row flex gap-10 wrap">
+ <div style="flex:1;min-width:150px"><label class="field">分类</label>
+ <select class="select" id="w_cat">${CATS.map(c => `<option>${c}</option>`).join('')}</select></div>
+ <div style="flex:1;min-width:150px"><label class="field">作品类型</label>
+ <select class="select" id="w_type">
+ <option value="image">图片（摄影/绘画等）</option>
+ <option value="text">文字（文章）</option>
+ <option value="audio">音频（音乐）</option>
+ <option value="video">视频</option>
+ <option value="file">其他文件</option>
+ </select></div>
+ </div>
+ <div class="form-row" id="fileRow"><label class="field">上传文件</label>
+ <input type="file" class="input" id="w_file">
+ <div class="hint">支持图片 / 视频 / 音频 / 文档等，最大 1GB</div></div>
+ <div class="form-row"><label class="field">作品地址（自动填充或手动填写）</label>
+ <input class="input" id="w_url" placeholder="/uploads/... 或外链"></div>
+ <div class="form-row"><label class="field">正文 / 描述</label>
+ <textarea class="textarea" id="w_desc" style="min-height:150px" placeholder="写点创作背景吧～"></textarea></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">发布</button>`
+ }));
+ $('#w_file', m.el).addEventListener('change', async e => {
+ const f = e.target.files[0]; if (!f) return;
+ toast('上传中…');
+ try { const r = await API.upload(f, 'works'); $('#w_url', m.el).value = r.url; toast('上传成功', 'ok'); }
+ catch (err) { toast(err.message, 'err'); }
+ });
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ title: $('#w_title', m.el).value.trim(),
+ category: $('#w_cat', m.el).value,
+ file_type: $('#w_type', m.el).value,
+ url: $('#w_url', m.el).value.trim(),
+ description: $('#w_desc', m.el).value,
+ cover: $('#w_type', m.el).value === 'image' ? $('#w_url', m.el).value.trim() : ''
+ };
+ if (!body.title) return toast('标题不能为空', 'err');
+ try {
+ const r = await API.post('/works', body);
+ toast(r.status === 'pending' ? '已提交，等待管理员审核' : '发布成功', 'ok');
+ m.close(); load();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

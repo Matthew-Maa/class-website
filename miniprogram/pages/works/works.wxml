@@ -1,0 +1,123 @@
+<view class="page">
+
+  <view wx:if="{{needLogin}}" class="card card-pad">
+    <view class="bold">需要登录</view>
+    <view class="muted small mt-12">作品交流仅对班级成员开放，请先登录。</view>
+    <view class="btn btn-primary btn-block mt-20" bindtap="goLogin">去登录</view>
+  </view>
+
+  <block wx:else>
+    <scroll-view wx:if="{{cats.length}}" scroll-x class="cats" show-scrollbar="{{false}}">
+      <view class="cats-inner">
+        <view class="chip {{cat===''?'on':''}}" data-c="" bindtap="pickCat">全部</view>
+        <view
+          wx:for="{{cats}}"
+          wx:key="*this"
+          class="chip {{cat===item?'on':''}}"
+          data-c="{{item}}"
+          bindtap="pickCat"
+        >{{item}}</view>
+      </view>
+    </scroll-view>
+
+    <view wx:if="{{loading}}" class="loading">加载中…</view>
+
+    <view wx:elif="{{err}}" class="card card-pad mt-16">
+      <view class="bold danger">加载失败</view>
+      <view class="muted small mt-8">{{err}}</view>
+      <view class="btn btn-primary mt-20" bindtap="load">重试</view>
+    </view>
+
+    <view wx:elif="{{!items.length}}" class="empty">
+      <view class="ico">🎨</view>
+      还没有作品
+    </view>
+
+    <view wx:else class="works mt-16">
+      <view wx:for="{{items}}" wx:key="id" class="work" data-id="{{item.id}}" bindtap="open">
+        <view class="wk-cover">
+          <image wx:if="{{item.isMedia}}" class="wk-img" src="{{item.thumb}}" mode="aspectFill" lazy-load />
+          <view wx:else class="wk-file">
+            <text class="wk-file-ico">📄</text>
+            <text class="wk-file-t">文件作品</text>
+          </view>
+          <view wx:if="{{item.type==='video'}}" class="wk-play">▶</view>
+        </view>
+        <view class="wk-title ellipsis">{{item.title}}</view>
+        <view class="row-between mt-8">
+          <text class="faint tiny ellipsis">{{item.author}}</text>
+          <text class="faint tiny">{{item.likes}} ♥</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 作品详情 -->
+  <view wx:if="{{detail}}" class="mask" bindtap="closeDetail">
+    <view class="sheet" catchtap="noop">
+      <scroll-view scroll-y class="sheet-scroll">
+        <view class="d-head">
+          <view class="d-title">{{detail.title}}</view>
+          <view class="row gap-12 mt-8">
+            <text class="badge">{{detail.category}}</text>
+            <text class="faint tiny">{{detail.author}} · {{detail.time}}</text>
+          </view>
+        </view>
+
+        <block wx:if="{{detail.type==='image'}}">
+          <image class="d-media" src="{{detail.url}}" mode="widthFix" bindtap="previewMedia" />
+        </block>
+        <block wx:elif="{{detail.type==='video'}}">
+          <image class="d-media" src="{{detail.cover}}" mode="widthFix" bindtap="previewMedia" />
+          <view class="d-play-hint" bindtap="previewMedia">▶ 点此播放视频</view>
+        </block>
+        <view wx:else class="d-file" bindtap="previewMedia">
+          <text class="d-file-ico">📄</text>
+          <view class="grow">
+            <view class="bold small ellipsis">{{detail.title}}</view>
+            <view class="faint tiny mt-8">点击下载 / 用系统应用打开</view>
+          </view>
+          <text class="cell-arrow">›</text>
+        </view>
+
+        <view wx:if="{{detail.desc}}" class="d-desc pre-wrap">{{detail.desc}}</view>
+
+        <view class="row gap-20 mt-20">
+          <view class="like-btn {{liked?'on':''}}" data-id="{{detail.id}}" bindtap="like">
+            {{liked ? '♥ 已赞' : '♡ 点赞'}} {{detail.likes}}
+          </view>
+        </view>
+
+        <view class="divider"></view>
+
+        <view class="bold small mb-12">评论（{{comments.length}}）</view>
+        <view wx:if="{{!comments.length}}" class="faint small">还没有评论</view>
+        <view wx:for="{{comments}}" wx:key="id" class="cmt">
+          <view class="avatar av-32" style="background:hsl({{item.hue}},62%,52%)">{{item.initial}}</view>
+          <view class="grow">
+            <view class="row gap-12">
+              <text class="small bold">{{item.author}}</text>
+              <text class="grow"></text>
+              <text class="faint tiny">{{item.time}}</text>
+            </view>
+            <view class="c-body pre-wrap">{{item.content}}</view>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view class="cmt-bar">
+        <input
+          class="cb-input"
+          value="{{commentText}}"
+          placeholder="写下你的评论…"
+          placeholder-class="ph"
+          confirm-type="send"
+          bindinput="onComment"
+          bindconfirm="sendComment"
+        />
+        <view class="btn btn-primary btn-sm cb-btn" bindtap="sendComment">{{sending ? '发送中' : '发送'}}</view>
+      </view>
+    </view>
+  </view>
+
+</view>

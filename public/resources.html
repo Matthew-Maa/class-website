@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>学习资料</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .res-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--border); transition: background-color .15s ease; }
+ .res-row:last-child { border-bottom: none; }
+ .res-row:hover { background: var(--row-hover); }
+ .res-ico { width: 44px; height: 44px; border-radius: 3px; display: grid; place-items: center; font-size: 1.35rem; flex: none; background: var(--primary-soft); }
+ .res-main { flex: 1; min-width: 0; }
+ .res-main .t { font-weight: 600; }
+ .res-main .d { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+ .res-main .rv { font-size: .85rem; color: var(--primary); margin-top: 3px; }
+ .res-meta { font-size: .8rem; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; margin-top: 5px; align-items: center; }
+ .tag-kind { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+ .res-actions { flex: none; display: flex; gap: 8px; align-items: center; }
+ .policy-card { display: flex; gap: 12px; align-items: flex-start; border-left: 4px solid var(--primary); }
+ .policy-card .ico { font-size: 1.5rem; line-height: 1; }
+ .confirm-line { display: flex; gap: 8px; align-items: flex-start; font-size: .86rem; color: var(--muted); line-height: 1.5; }
+ .confirm-line input { margin-top: 3px; flex: none; }
+ @media (max-width: 700px) { .res-row { flex-wrap: wrap; } .res-actions { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>学习资料</h1></div>
+ <div class="btn-group">
+ <button class="btn" id="archiveBtn" title="把当前筛选下的资料打成一个 zip">一键打包归档</button>
+ <button class="btn btn-primary" id="uploadBtn">＋ 上传资料</button>
+ </div>
+ </div>
+
+ <div class="card card-pad mb-16 policy-card">
+ <span class="tag">仅班内</span>
+ <div>
+ <b>班内共享 · 请勿外传</b>
+ <div class="sub" style="margin-top:4px">
+ 这里的课程资料<b>仅限班内同学学习交流</b>使用，不上公网、不外传、不商用。
+ 涉及老师版权的资料（付费讲义、内部试题、未公开的真题等）<b>请勿上传</b>。
+ 上传即表示你已确认这一点；如资料权利人提出异议，我们会立即下架。
+ </div>
+ </div>
+ </div>
+
+ <div class="card card-pad mb-16">
+ <div class="form-inline">
+ <div class="form-row"><input class="input" id="search" placeholder="搜索资料名称 / 描述 / 评价"></div>
+ <button class="btn" id="searchBtn">搜索</button>
+ </div>
+ </div>
+ <div class="filter-bar" id="filterBar"></div>
+ <div class="filter-bar" id="kindBar"></div>
+ <div class="card" id="listWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let COURSES = [], KINDS = [], CUR = param('course') || '', KUR = param('kind') || '', ITEMS = [];
+
+(async function () {
+ await initLayout('resources', { requireAuth: true });
+ $('#uploadBtn').onclick = () => uploadRes();
+ $('#archiveBtn').onclick = archiveAll;
+ $('#searchBtn').onclick = load;
+ $('#search').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
+ await load();
+})();
+
+function fileIcon(t, url) {
+ const s = (t || '') + (url || '');
+ if (/pdf/i.test(s)) return ['📕', '#fee2e2'];
+ if (/ppt|slide/i.test(s)) return ['📙', '#ffedd5'];
+ if (/doc|word/i.test(s)) return ['📘', '#dbeafe'];
+ if (/xls|sheet|csv/i.test(s)) return ['📗', '#dcfce7'];
+ if (/zip|rar|7z|tar|gz/i.test(s)) return ['🗜️', '#f3e8ff'];
+ if (/image|jpg|jpeg|png|gif|webp/i.test(s)) return ['🖼️', '#e0f2fe'];
+ if (/mp4|video|mov/i.test(s)) return ['🎬', '#fce7f3'];
+ if (/link|^https?:/i.test(s)) return ['🔗', '#eef2ff'];
+ return ['📄', '#eef2ff'];
+}
+function fmtSize(n) {
+ if (!n) return '';
+ if (n < 1024) return n + ' B';
+ if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+ return (n / 1048576).toFixed(1) + ' MB';
+}
+
+async function load() {
+ $('#listWrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/resources' + qs({ course: CUR, kind: KUR, q: $('#search').value.trim() }));
+ COURSES = r.courses || [];
+ KINDS = r.kinds || [];
+ ITEMS = r.items || [];
+ const counts = r.counts || {}, kcounts = r.kindCounts || {};
+/* 2026-11-19：标题下不放小注释，原来写 #sub 的那行已去掉 */
+ $('#filterBar').innerHTML =
+ `<button class="chip ${!CUR ? 'on' : ''}" data-c="">全部课程</button>` +
+ COURSES.map(c => `<button class="chip ${CUR === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}${counts[c] ? `<span class="n">${counts[c]}</span>` : ''}</button>`).join('');
+ $$('#filterBar .chip').forEach(b => b.onclick = () => { CUR = b.dataset.c; load(); });
+
+ $('#kindBar').innerHTML =
+ `<button class="chip ${!KUR ? 'on' : ''}" data-k="">全部类型</button>` +
+ KINDS.map(k => `<button class="chip ${KUR === k ? 'on' : ''}" data-k="${esc(k)}">${esc(k)}${kcounts[k] ? `<span class="n">${kcounts[k]}</span>` : ''}</button>`).join('');
+ $$('#kindBar .chip').forEach(b => b.onclick = () => { KUR = b.dataset.k; load(); });
+
+ if (!ITEMS.length) { $('#listWrap').innerHTML = emptyState('这个筛选下还没有资料，来上传第一份吧！'); return; }
+ $('#listWrap').innerHTML = ITEMS.map(r2 => {
+ const [ico, bg] = fileIcon(r2.file_type, r2.url);
+ const mine = ME && (r2.uploader_id === ME.id || isAdmin());
+ return `<div class="res-row" data-id="${r2.id}">
+ <div class="res-ico" style="background:${bg}">${ico}</div>
+ <div class="res-main">
+ <div class="t">${esc(r2.title)}</div>
+ ${r2.review ? `<div class="rv">${esc(r2.review)}</div>` : ''}
+ ${r2.description ? `<div class="d ellipsis-2">${esc(r2.description)}</div>` : ''}
+ <div class="res-meta">
+ <span class="tag">${esc(r2.course)}</span>
+ <span class="tag tag-kind">${esc(r2.kind || '其他')}</span>
+ ${r2.term ? `<span>${esc(r2.term)}</span>` : ''}
+ ${r2.size ? `<span>${fmtSize(r2.size)}</span>` : ''}
+ <span>${esc(r2.uploader_name || '匿名')}</span>
+ <span>${fmtTime(r2.created_at)}</span>
+ <span>${r2.downloads}</span>
+ </div>
+ </div>
+ <div class="res-actions">
+ <a class="btn btn-primary btn-sm" href="/api/resources/${r2.id}/download" target="_blank">下载</a>
+ ${mine ? `<button class="btn btn-sm" data-edit="${r2.id}">编辑</button><button class="btn btn-sm btn-danger" data-del="${r2.id}">删除</button>` : ''}
+ </div>
+ </div>`;
+ }).join('');
+ $$('[data-edit]').forEach(b => b.onclick = () => uploadRes(ITEMS.find(x => x.id == b.dataset.edit)));
+ $$('[data-del]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('确定删除这份资料？', { danger: true, okText: '删除' })) return;
+ await API.del('/resources/' + b.dataset.del); toast('已删除', 'ok'); load();
+ });
+ } catch (e) { $('#listWrap').innerHTML = emptyState('加载失败：' + e.message); }
+}
+
+/* 一键打包归档：把当前筛选下的资料打成一个 zip 下载 */
+async function archiveAll() {
+ const q = qs({ course: CUR, kind: KUR });
+ if (!ITEMS.length) return toast('当前筛选下没有资料可打包', 'err');
+ const btn = $('#archiveBtn'); const old = btn.textContent;
+ btn.disabled = true; btn.textContent = '打包中…';
+ try {
+ const resp = await fetch('/api/resources/archive' + q, { credentials: 'same-origin' });
+ if (!resp.ok) {
+ const j = await resp.json().catch(() => ({}));
+ throw new Error(j.error || ('HTTP ' + resp.status));
+ }
+ const blob = await resp.blob();
+ const cd = resp.headers.get('Content-Disposition') || '';
+ const m = /filename\*?=(?:UTF-8'')?["']?([^"';]+)/i.exec(cd);
+ const name = m ? decodeURIComponent(m[1]) : '学习资料.zip';
+ const url = URL.createObjectURL(blob);
+ const a = document.createElement('a');
+ a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+ setTimeout(() => URL.revokeObjectURL(url), 8000);
+ toast('归档包已生成', 'ok');
+ } catch (e) {
+ toast('打包失败：' + e.message, 'err');
+ } finally {
+ btn.disabled = false; btn.textContent = old;
+ }
+}
+
+function uploadRes(r) {
+ const isNew = !r;
+ const m = openModal(modalHtml({
+ title: isNew ? '上传学习资料' : '编辑资料', size: 'modal-lg',
+ body: `
+ <div class="form-row"><label class="field">资料名称 <span class="req">*</span></label>
+ <input class="input" id="r_title" value="${r ? esc(r.title) : ''}" placeholder="如：数分B1 期中真题（2025 秋）"></div>
+ <div class="form-inline">
+ <div class="form-row"><label class="field">所属课程</label>
+ <select class="select" id="r_course">${COURSES.map(c => `<option ${r && r.course === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+ <div class="form-row"><label class="field">资料类型</label>
+ <select class="select" id="r_kind">${KINDS.map(k => `<option ${(r ? r.kind : '其他') === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+ </div>
+ <div class="form-row"><label class="field">年份 / 学期</label>
+ <input class="input" id="r_term" value="${r ? esc(r.term || '') : ''}" placeholder="如：2026 秋（留空即不标）"></div>
+ <div class="form-row"><label class="field">一句话评价（推荐语，选填）</label>
+ <input class="input" id="r_review" maxlength="100" value="${r ? esc(r.review || '') : ''}" placeholder="如：复习提分神器，重点都标好了"></div>
+ <div class="form-row"><label class="field">上传文件</label>
+ <input type="file" class="input" id="r_file">
+ <div class="hint">支持 PDF / PPT / Word / 图片 / 压缩包等，最大 1GB</div></div>
+ <div class="form-row"><label class="field">或填写外部链接（网盘等）</label>
+ <input class="input" id="r_url" value="${r ? esc(r.url) : ''}" placeholder="https://pan.baidu.com/... 或 /uploads/..."></div>
+ <div class="form-row"><label class="field">详细说明（选填）</label>
+ <textarea class="textarea" id="r_desc">${r ? esc(r.description || '') : ''}</textarea></div>
+ <label class="confirm-line"><input type="checkbox" id="r_agree">
+ <span>我确认：这份资料<b>仅限班内学习交流</b>，不含需付费购买或未公开的老师版权材料；我同意不上公网、不外传。</span></label>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">${isNew ? '上传' : '保存'}</button>`
+ }));
+ let ftype = r ? r.file_type : 'file', fsize = r ? r.size : 0;
+ $('#r_file', m.el).addEventListener('change', async e => {
+ const f = e.target.files[0]; if (!f) return;
+ toast('上传中…');
+ try {
+ const res = await API.upload(f, 'resources');
+ $('#r_url', m.el).value = res.url;
+ ftype = (f.name.split('.').pop() || '').toLowerCase();
+ fsize = res.size;
+ if (!$('#r_title', m.el).value) $('#r_title', m.el).value = f.name.replace(/\.[^.]+$/, '');
+ toast('上传成功', 'ok');
+ } catch (err) { toast(err.message, 'err'); }
+ });
+ $('#save', m.el).onclick = async () => {
+ const body = {
+ title: $('#r_title', m.el).value.trim(),
+ course: $('#r_course', m.el).value,
+ kind: $('#r_kind', m.el).value,
+ term: $('#r_term', m.el).value.trim(),
+ review: $('#r_review', m.el).value.trim(),
+ url: $('#r_url', m.el).value.trim(),
+ description: $('#r_desc', m.el).value,
+ file_type: ftype, size: fsize
+ };
+ if (!body.title) return toast('资料名称不能为空', 'err');
+ if (!body.url) return toast('请上传文件或填写链接', 'err');
+ if (!$('#r_agree', m.el).checked) return toast('请先勾选「仅限班内学习交流」确认', 'err');
+ try {
+ if (isNew) await API.post('/resources', body); else await API.put('/resources/' + r.id, body);
+ toast('已保存', 'ok'); m.close(); load();
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

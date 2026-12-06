@@ -1,0 +1,60 @@
+.brand {
+  padding: 60rpx 0 48rpx;
+  text-align: center;
+}
+.brand-logo {
+  width: 132rpx;
+  height: 132rpx;
+  margin: 0 auto 24rpx;
+  border-radius: 34rpx;
+  background: linear-gradient(135deg, #2f6bf3 0%, #5b8cff 100%);
+  color: #fff;
+  font-size: 68rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10rpx 30rpx rgba(47, 107, 243, 0.3);
+}
+.brand-name {
+  font-size: 36rpx;
+  font-weight: 700;
+}
+.brand-sub {
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: var(--text-2);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 24rpx 0;
+  border-bottom: 2rpx solid var(--line-2);
+}
+.field:last-of-type { border-bottom: none; }
+.fl {
+  flex: none;
+  width: 100rpx;
+  font-size: 28rpx;
+  color: var(--text-2);
+}
+.fi {
+  flex: 1;
+  height: 64rpx;
+  font-size: 30rpx;
+  color: var(--text);
+}
+.ph { color: var(--text-3); }
+.eye {
+  flex: none;
+  padding: 0 8rpx;
+  font-size: 34rpx;
+}
+
+.hint {
+  font-size: 24rpx;
+  line-height: 1.7;
+  color: var(--text-3);
+}

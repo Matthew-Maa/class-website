@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>作品详情</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+</head>
+<body>
+<div class="container" style="max-width:900px">
+ <div class="mb-16"><a class="btn btn-sm" href="works.html">← 返回作品区</a></div>
+ <div id="wrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let WORK = null;
+(async function () {
+ await initLayout('works', { requireAuth: true });
+ const id = param('id');
+ if (!id) { $('#wrap').innerHTML = emptyState('未指定作品'); return; }
+ await load(id);
+})();
+
+async function load(id) {
+ $('#wrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/works/' + id);
+ WORK = r.work;
+ document.title = WORK.title;
+ const canEdit = ME && (WORK.author_id === ME.id || isAdmin());
+ let media = '';
+ if (WORK.file_type === 'image' && WORK.url) media = `<img class="work-main" src="${esc(WORK.url)}" alt="">`;
+ else if (WORK.file_type === 'video' && WORK.url) media = `<video class="work-main" src="${esc(WORK.url)}" controls></video>`;
+ else if (WORK.file_type === 'audio' && WORK.url) media = `<audio style="width:100%" src="${esc(WORK.url)}" controls></audio>`;
+ else if (WORK.url) media = `<a class="btn" href="${esc(WORK.url)}" target="_blank">打开作品附件</a>`;
+
+ $('#wrap').innerHTML = `
+ <article class="card mb-16">
+ <div class="card-body">
+ <div class="flex wrap gap-6 mb-10">
+ <span class="tag">${esc(WORK.category)}</span>
+ ${statusBadge(WORK.status)}
+ ${WORK.review_note ? `<span class="badge badge-accent">审核意见：${esc(WORK.review_note)}</span>` : ''}
+ </div>
+ <h1 style="font-size:1.55rem">${esc(WORK.title)}</h1>
+ <div class="flex items-center gap-10 mb-16">
+ ${avatar(WORK.author_name, WORK.author_avatar, 32)}
+ <div><div class="bold small">${esc(WORK.author_name || '匿名')}</div>
+ <div class="muted small">${fmtFull(WORK.created_at)}</div></div>
+ <div class="comment-actions" style="opacity:1;margin-left:auto">
+ <button class="btn btn-sm" id="likeBtn">${WORK.likes} ${r.liked ? '（已赞）' : ''}</button>
+ ${canEdit ? '<button class="btn btn-sm" id="delBtn">删除</button>' : ''}
+ ${isAdmin() ? `<button class="btn btn-sm" id="reviewBtn">审核</button>` : ''}
+ </div>
+ </div>
+ <div class="text-center mb-16">${media}</div>
+ ${WORK.description ? (WORK.file_type === 'text'
+ ? `<div class="divider"></div><div class="work-text">${esc(WORK.description)}</div>`
+ : `<div class="pre-wrap soft">${esc(WORK.description)}</div>`) : ''}
+ </div>
+ </article>
+
+ <section class="card">
+ <div class="card-head"><h2>评论 <span class="muted">${r.comments.length}</span></h2></div>
+ <div class="card-body">
+ <div id="cList">${r.comments.length ? r.comments.map(c => commentHtml(c)).join('') : emptyState('还没有评论，说点什么吧')}</div>
+ <div class="divider"></div>
+ <div class="flex gap-10 items-start">
+ ${avatar(ME.name, ME.avatar, 40)}
+ <div style="flex:1">
+ <textarea class="textarea" id="cBox" style="min-height:80px" placeholder="留下你的评论…"></textarea>
+ <div class="text-right mt-10"><button class="btn btn-primary" id="sendC">发表评论</button></div>
+ </div>
+ </div>
+ </div>
+ </section>`;
+
+ $('#likeBtn').onclick = async () => { const x = await API.post('/works/' + WORK.id + '/like'); load(WORK.id); };
+ if ($('#delBtn')) $('#delBtn').onclick = async () => {
+ if (!await confirmDialog('确定删除该作品？', { danger: true, okText: '删除' })) return;
+ await API.del('/works/' + WORK.id); toast('已删除', 'ok'); location.href = 'works.html';
+ };
+ if ($('#reviewBtn')) $('#reviewBtn').onclick = reviewWork;
+ $('#sendC').onclick = sendComment;
+ bindDelComments();
+ } catch (e) { $('#wrap').innerHTML = emptyState('作品不存在或无权查看'); }
+}
+
+function commentHtml(c) {
+ const canDel = ME && (c.author_id === ME.id || isAdmin());
+ return `<div class="comment" data-cid="${c.id}">
+ ${avatar(c.author_name, c.author_avatar, 40)}
+ <div class="comment-main">
+ <div class="comment-head"><b>${esc(c.author_name || '匿名')}</b>${badgeRole(c.author_role)}<time>${fmtTime(c.created_at)}</time>
+ ${canDel ? `<span class="comment-actions"><button class="btn btn-sm btn-ghost" data-delc="${c.id}">删除</button></span>` : ''}</div>
+ <div class="comment-body">${esc(c.content)}</div>
+ </div></div>`;
+}
+function bindDelComments() {
+ $$('[data-delc]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除这条评论？', { danger: true, okText: '删除' })) return;
+ await API.del('/works/comments/' + b.dataset.delc);
+ $(`.comment[data-cid="${b.dataset.delc}"]`)?.remove(); toast('已删除', 'ok');
+ });
+}
+async function sendComment() {
+ const box = $('#cBox'); const content = box.value.trim();
+ if (!content) return toast('评论不能为空', 'err');
+ try { await API.post('/works/' + WORK.id + '/comments', { content }); box.value = ''; toast('已发布', 'ok'); load(WORK.id); }
+ catch (e) { toast(e.message, 'err'); }
+}
+function reviewWork() {
+ const m = openModal(modalHtml({
+ title: '作品审核',
+ body: `
+ <div class="form-row"><label class="field">操作</label>
+ <select class="select" id="rv_status">
+ <option value="approved" ${WORK.status === 'approved' ? 'selected' : ''}> 通过 / 恢复展示</option>
+ <option value="banned" ${WORK.status === 'banned' ? 'selected' : ''}> 封禁</option>
+ <option value="pending" ${WORK.status === 'pending' ? 'selected' : ''}>待审核</option>
+ </select></div>
+ <div class="form-row"><label class="field">审核意见（可选，会展示给作者）</label>
+ <input class="input" id="rv_note" value="${esc(WORK.review_note || '')}"></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">确定</button>`
+ }));
+ $('#save', m.el).onclick = async () => {
+ try {
+ await API.post('/works/' + WORK.id + '/review', { status: $('#rv_status', m.el).value, note: $('#rv_note', m.el).value });
+ toast('已更新', 'ok'); m.close(); load(WORK.id);
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

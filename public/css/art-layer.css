@@ -1,0 +1,655 @@
+/* =====================================================================
+   全局艺术层 art-layer.css
+   ---------------------------------------------------------------------
+   原则：所有视觉效果由 CSS / SVG / Canvas 代码生成，不下载任何图片、
+   动画或 3D 模型文件。文件本身控制在极小体积，空间留给数据。
+   两版：
+     [data-ui-mode="art"]  美术版 —— 有艺术背景、3D、悬停动画
+     [data-ui-mode="func"] 功能版 —— 关掉装饰，功能优先，信息紧凑
+   ===================================================================== */
+
+/* ---------------- 通用令牌（与现有主题叠加，不覆盖原令牌） ---------------- */
+:root{
+  --art-gold:#C9A96A;
+  --star-1:#3a2a6a; --star-2:#1b2a5e; --star-3:#0d1330;
+  --sun-1:#C97A22; --sun-2:#8C4A18; --sun-3:#3C2410;
+  --mint-1:#6FBF9A; --mint-2:#28564C;
+  --art-line:rgba(201,169,106,.35);
+}
+[data-theme="light"]{
+  --star-1:#c8d4ec; --star-2:#9db4dc; --star-3:#e8ecf5;
+  --sun-1:#E8A33D; --sun-2:#C47522; --sun-3:#F5E6C8;
+  --mint-1:#7FCBAE; --mint-2:#4E8C78;
+}
+
+/* =============== 1. 全站艺术背景（代码生成，零下载） =============== */
+/* 只在美术版开启，铺在内容后面，不影响阅读 */
+/*
+  2026-11-19 修：装饰层原来写 z-index:-1，被 body 的不透明背景整块压住，
+  canvas 明明画了上万像素（实测 10412 个非透明点）用户却一点看不见。
+  改成 z-index:0 + 内容层抬到 1，装饰在内容之下、背景之上。
+*/
+[data-ui-mode="art"] body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 60% 40% at 12% 8%, rgba(201,169,106,.10), transparent 70%),
+    radial-gradient(ellipse 50% 35% at 88% 92%, rgba(127,179,200,.08), transparent 70%);
+}
+
+/* 画布层：各页面挂的特效 canvas 都在这里定位 */
+.art-canvas{position:fixed;inset:0;z-index:0;pointer-events:none;width:100%;height:100%}
+
+/* 内容层统一抬到装饰层之上，保证文字、卡片不被星点或代码压住 */
+.container,.login-wrap,.site-footer{position:relative;z-index:1}
+
+/* =====================================================================
+   两块遮罩（2026-11-20，按示例同学07的建议改）
+   ---------------------------------------------------------------------
+   他的原话：「其他几页的背景不遮内容就可以；每一页底下既然有一根线
+   （下面写着网站名 圈c啥的），就不应该是透明的，而应该是不透明的；
+   可以搞两块遮罩按照这个顺序叠起来，这样保留动画但是不影响内容。」
+
+   问题出在哪：背景画布是 z-index:0、内容是 z-index:1，
+   所以动画（气球、彩带、星点、海报）会从文字**背后**透出来，
+   阅读时一直有东西在动，干扰注意力。
+
+   他说的「两块、按顺序叠」正是对的做法 —— 但两块的作用不一样：
+
+     ① 第一块（.art-veil，紧贴画布）：**半透明压暗层**。
+        铺满整屏，把背景整体的对比度降下来，动画还在、但不再抢眼。
+        用半透明而不是全不透明，是为了让"背景还在动"这件事看得出来
+        —— 站长当时花力气做的场景，不能变成一张静态图。
+
+     ② 第二块（内容与页脚）：**不透明实底**。
+        文字所在的容器、以及底部那条带版权线的页脚，用页面底色铺满，
+        内容区就是"印在纸上的"，背景再怎么动也影响不到阅读。
+
+   顺序很重要：画布(z0) → 压暗层(z1) → 内容/页脚(z2)。
+   */
+.art-veil{
+  position:fixed;inset:0;z-index:1;pointer-events:none;
+  /* 亮色：暖纸色压一层，保留背景纹理 */
+  background:color-mix(in srgb, var(--bg) 62%, transparent);
+}
+[data-theme="dark"] .art-veil{
+  background:color-mix(in srgb, var(--bg) 68%, transparent);
+}
+/* 功能版（不要美术效果）时这层也不需要 */
+[data-ui-mode="func"] .art-veil,
+[data-fx-kind="none"] ~ .art-veil{display:none}
+
+/* 内容层抬到压暗层之上（原来是 z-index:1，现在要让位给遮罩） */
+.container,.login-wrap{position:relative;z-index:2}
+
+/*
+  页脚：从透明改成不透明实底（示例同学07明确要求的那一条）
+  原来 `.site-footer { background: transparent }`，背景动画会直接在
+  「班级空间 · 班级空间 ©…」这行字背后跑，看着很乱。
+  现在铺满底色 + 上方那条 2px 分隔线保持原样。
+*/
+.site-footer{
+  position:relative;z-index:2;
+  background:var(--bg);
+}
+/* 深色主题下页脚也用深色实底 */
+[data-theme="dark"] .site-footer{background:var(--bg)}
+
+/* =============== 2. 页首艺术飘带（全站通用） =============== */
+.art-ribbon{
+  position:fixed;top:0;left:0;right:0;height:2px;z-index:60;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--art-gold),transparent);
+  opacity:.55;
+}
+
+/* =============== 3. 卡片统一微交互（美术版） =============== */
+[data-ui-mode="art"] .card,
+[data-ui-mode="art"] .panel,
+[data-ui-mode="art"] .place{
+  transition:transform .28s cubic-bezier(.2,.8,.2,1), box-shadow .28s, border-color .28s;
+}
+[data-ui-mode="art"] .card:hover,
+[data-ui-mode="art"] .panel:hover{
+  transform:translateY(-2px);
+}
+
+/* =============== 4. 开发区：虚化代码 + 代码雨 =============== */
+[data-page="dev"] .art-canvas,[data-page="repo"] .art-canvas{opacity:.62}
+[data-page="dev"] code,
+[data-page="dev"] pre{
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+/* 虚化代码底纹：像黑客帝国那样往下飘（配合 canvas 代码雨） */
+/*
+  2026-11-19 三次改：
+  ① 字号 11px < 12px 触控标准 ⇒ 提到 12px
+  ② inset:-20% -10% 撑出可视区、产生横向滚动条 ⇒ 改成 0
+  ③ 用户说「几乎看不出」：opacity 只有 .055、还加了 1.4px 模糊。
+     ⇒ 提到 .16（深色）/ .13（浅色），模糊减到 0.6px，字号 13px、行距放宽，
+       并给每行做深浅渐变，看起来像「远处的代码墙」而不是一层灰。
+*/
+.art-codebg{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  white-space:pre;overflow:hidden;
+  font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:13px;line-height:2.0;letter-spacing:.08em;
+  color:var(--art-gold);
+  opacity:.16;
+  filter:blur(.6px);
+  animation:codeDrift 40s linear infinite;
+  -webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.25),#000 22%,#000 78%,rgba(0,0,0,.25));
+  mask-image:linear-gradient(180deg,rgba(0,0,0,.25),#000 22%,#000 78%,rgba(0,0,0,.25));
+}
+[data-theme="light"] .art-codebg{opacity:.13;color:#3f6a4f}
+@keyframes codeDrift{
+  0%{transform:translateY(-14%)}
+  100%{transform:translateY(0)}
+}
+[data-ui-mode="func"] .art-codebg{display:none!important}
+/* 代码雨开关按钮 */
+.art-fx-toggle{
+  position:fixed;right:18px;bottom:18px;z-index:40;
+  border:1px solid var(--art-line);background:rgba(0,0,0,.35);
+  color:var(--art-gold);font-size:12px;padding:0 14px;min-height:40px;border-radius:3px;
+  cursor:pointer;backdrop-filter:blur(6px);letter-spacing:.06em;
+  opacity:0;transition:opacity .3s;
+}
+.art-fx-toggle.show{opacity:.6}
+.art-fx-toggle:hover{opacity:1}
+
+/* =============== 5. 团建/组队：团徽光晕 + 红旗飘动 =============== */
+[data-page="league"] [data-ui-mode="art"] .hero,
+[data-page="league"][data-ui-mode="art"] .page-head,
+[data-page="league"][data-ui-mode="art"] header{
+  position:relative;
+}
+/* 红旗用 CSS 画：不用图片 */
+.art-flag{
+  position:fixed;right:0;top:96px;width:120px;height:74px;z-index:0;
+  background:linear-gradient(120deg,#B4282D,#8E1E22);
+  clip-path:polygon(0 0,100% 8%,96% 40%,100% 72%,94% 100%,0 88%);
+  transform-origin:left center;
+  animation:flagWave 4.2s ease-in-out infinite;
+  opacity:.13;filter:blur(1px);
+}
+@keyframes flagWave{
+  0%,100%{transform:skewY(0deg) scaleX(1)}
+  50%{transform:skewY(-2.5deg) scaleX(.94)}
+}
+/* 五角星用 CSS clip-path，不用图片 */
+.art-star{
+  position:fixed;left:8%;bottom:12%;width:180px;height:180px;z-index:0;
+  background:radial-gradient(circle,rgba(201,169,106,.12),transparent 65%);
+  clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);
+  opacity:.5;animation:starBreath 6s ease-in-out infinite;
+}
+@keyframes starBreath{50%{opacity:.22;transform:scale(1.06)}}
+
+/* =============== 6. 相册：星空（梵高式旋涡，纯 CSS） =============== */
+[data-page="gallery"] .art-canvas{opacity:.5}
+[data-page="gallery"][data-ui-mode="art"] .photo-plate .plate-head,
+[data-page="gallery"][data-ui-mode="art"] .hero{
+  position:relative;
+}
+[data-page="gallery"][data-ui-mode="art"] .gal-grid img,
+[data-page="gallery"][data-ui-mode="art"] .g img{
+  transition:transform .5s cubic-bezier(.2,.8,.2,1), filter .4s;
+}
+
+/* =============== 7. 休闲区：向日葵/浮萍（纯 CSS） =============== */
+[data-page="fun"] .art-sunflower{
+  position:fixed;right:6%;top:20%;width:120px;height:120px;z-index:0;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(232,163,61,.18) 0deg 9deg,transparent 9deg 18deg);
+  border-radius:50%;animation:slowSpin 40s linear infinite;opacity:.45;
+}
+[data-page="fun"] .art-sunflower::after{
+  content:"";position:absolute;inset:34%;border-radius:50%;
+  background:radial-gradient(circle,#8C4A18 30%,transparent 70%);
+}
+@keyframes slowSpin{to{transform:rotate(360deg)}}
+
+/* =============== 8. 五线谱音符（校歌旋律，SVG 真音符） =============== */
+/*
+  2026-11-19 重做两次：
+  ① 原来在 span 里写简谱数字（5 5 6…），看着像一串数字不像谱子 ⇒ 改成 SVG 画符头+符干+符尾。
+  ② 原来当作装饰带插在报头，白占一块版面 ⇒ 改成浮在「去处」四个大分组内部，
+     hover 才浮现，绝对定位不占任何布局高度。
+*/
+.staff{
+  position:relative;display:block;
+}
+.staff-svg{width:100%;height:auto;display:block;overflow:visible}
+
+/* 浮在分组上的那种：不压在链接文字上，而是占一条预留的窄带 */
+/*
+  2026-11-19 修「第一块有遮挡」：
+  原来只给最后一行链接加了 margin-bottom:44px，谱子却是 52px 高、贴着 bottom:2px ——
+  算下来还差 6px，而且分组里链接行数一多就整条压上去。
+  现在改成：美术版下分组底部固定让出一条 58px 的带子（padding-bottom），
+  谱子正好落在带子里，任何行数都不会重叠。
+*/
+.staff-float{
+  position:absolute;left:0;right:0;bottom:8px;height:44px;
+  margin:0;padding:0 4px;pointer-events:none;z-index:4;
+  opacity:0;transform:translateY(6px);
+  transition:opacity .5s cubic-bezier(.2,.8,.2,1),transform .55s cubic-bezier(.2,.8,.2,1);
+  overflow:hidden;
+}
+/* svg 是 viewBox 68 高的，按宽度自动放大后比 46px 还高，会顶出分组底部 —— 锁死高度 */
+.staff-float .staff-svg{height:44px;width:auto;max-width:100%}
+[data-ui-mode="art"] .dir-group.staff-host{padding-bottom:58px}
+.dir-group.staff-host:hover .staff-float,
+.staff-float.play{opacity:.9;transform:translateY(0)}
+
+.staff-line{stroke:var(--art-line);stroke-width:1;opacity:.5}
+.staff-ledger{stroke:var(--art-line);stroke-width:1;opacity:.75}
+.staff-clef{
+  font-family:"Bravura","Noto Music","Segoe UI Symbol",Georgia,serif;
+  font-size:34px;fill:var(--art-gold);opacity:.55;
+}
+.staff-note{
+  opacity:0;transform:translateY(6px);
+  transition:opacity .45s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.2,.8,.2,1);
+  transition-delay:calc(var(--i) * 55ms);
+}
+.staff.play .staff-note,
+.dir-group:hover .staff-note{opacity:1;transform:translateY(0)}
+.note-head{fill:var(--art-gold)}
+.note-stem{stroke:var(--art-gold);stroke-width:1.5;stroke-linecap:round}
+.note-tail{fill:none;stroke:var(--art-gold);stroke-width:1.6;stroke-linecap:round;opacity:.9}
+/* 触屏没有 hover：干脆不显示，别占位置 */
+@media (hover:none){
+  .staff-float{display:none}
+  .dir-group.staff-host .dir-link:last-child{margin-bottom:0}
+}
+
+/* =============== 8b. 入口悬停音符（kimi 式：从左向右依次浮出） =============== */
+/*
+  2026-11-20 修「音符被字挡住」（站长第三次提这个区域）：
+    原来 .__artnotes 是 right:10px; top:8px —— 卡片里的描述文字
+    （「截止时间与附件」「活动 · 点子 · 照片墙」…）是 flex 靠右对齐、一路顶到卡片右边缘，
+    所以音符正好压在描述文字上。实测 6 个条目 6 个全重叠。
+
+    上一轮（2026-11-19）也「修过一次遮挡」，但那次只量了最后一个链接和一个元素，
+    没量到描述文字的真实渲染矩形 —— 用 Range 逐个文字节点量才发现全中。
+
+    这次的修法：不是挪音符位置，而是**把文字的区域缩小，给音符让出一条专门的窄道**。
+      · 宿主加 padding-right:58px（最多 5 个音符也能放下）
+      · 音符改为垂直居中（top:50%），字号 12px、字距收紧
+      · 只在有 hover 的设备上让位（触屏本来就不显示音符，不必缩文字）
+*/
+.__artnotes{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);
+  display:flex;gap:0;align-items:center;
+  font-family:Georgia,"Noto Music",serif;color:var(--art-gold);
+  pointer-events:none;z-index:3;line-height:1;
+}
+.__artnotes>span{
+  display:inline-block;font-size:12px;letter-spacing:-1px;opacity:0;
+  transform:translateX(-12px);
+  transition:opacity .26s ease,transform .4s cubic-bezier(.2,.8,.2,1);
+  transition-delay:calc(var(--i) * 70ms);
+}
+.__artnotes.on>span{opacity:.9;transform:translateX(0)}
+/* 给音符让出一条道：有 hover 的设备才需要（触屏不显示音符） */
+@media (hover:hover){
+  .dir-link,.place,.quick-entry,.entry-card{padding-right:58px}
+  /* 手机上 .dir-link 是 min-height:40px 的大按钮，右侧留白会让标题显得偏左，
+     所以触屏（下面那条 @media hover:none）不加这段 */
+}
+/* 触屏设备没有 hover：干脆不显示，别占位置 */
+@media (hover:none){.__artnotes{display:none}}
+
+/* =============== 8c. 班级风采：3D 层叠 / 平铺（首页照片区） =============== */
+/*
+  2026-11-19 重做：原来 3D 卡片 170×212、互相压着、还只露出一条，占地方不好看。
+  现在整排铺开、每张完整可见，右下角用两个按钮在 3D 与平铺之间切。
+*/
+.photo-plate{position:relative}
+
+.sc3d{display:none}
+[data-sc="3d"] .sc3d{display:block}
+[data-sc="3d"] #carouselWrap{display:none}
+[data-sc="flat"] .sc3d{display:none}
+[data-sc="flat"] #carouselWrap{display:block}
+
+.sc3d-stage{
+  display:flex;align-items:center;justify-content:center;gap:0;
+  padding:16px 56px 30px;         /* 左右留出翻页按钮的位置 */
+  perspective:1200px;
+  --ry:0deg;
+}
+.sc3d-item{
+  position:relative;flex:0 0 auto;
+  width:min(19vw,180px);aspect-ratio:3/4;
+  margin-left:-18px;                       /* 轻微叠压，看得出层次但不遮内容 */
+  border:1px solid var(--border);background:var(--card);
+  box-shadow:0 18px 34px -24px rgba(0,0,0,.55);
+  /* 扇形按「离中心多远」算：--off 是偏移档位，正中间 --off=0 最大最正 */
+  transform:rotateY(calc(var(--ry) + var(--off) * 9deg))
+            translateZ(calc(var(--tz) * 1px))
+            rotateZ(calc(var(--off) * 1.6deg));
+  transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .3s,filter .3s,width .3s;
+  transform-style:preserve-3d;
+  overflow:hidden;padding:0;cursor:zoom-in;
+  font:inherit;color:inherit;text-align:left;
+  -webkit-appearance:none;appearance:none;
+}
+.sc3d-item:first-child{margin-left:0}
+.sc3d-item img{
+  width:100%;height:100%;object-fit:cover;display:block;
+  filter:var(--img-filter,none);
+  pointer-events:none;
+}
+.sc3d-item:hover{
+  box-shadow:0 26px 46px -22px rgba(0,0,0,.6);
+  filter:brightness(1.05);
+  z-index:20!important;
+}
+.sc3d-item:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.sc3d-cap{
+  position:absolute;left:0;right:0;bottom:0;
+  padding:16px 8px 7px;font-size:12px;line-height:1.4;
+  color:#fff;background:linear-gradient(180deg,transparent,rgba(0,0,0,.7));
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+
+/* 左右翻页按钮 */
+.sc3d-nav{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:8;
+  width:40px;height:40px;display:grid;place-items:center;
+  border:1px solid var(--border-strong);border-radius:50%;
+  background:var(--card);color:var(--text);
+  font-size:22px;line-height:1;cursor:pointer;
+  opacity:.72;transition:opacity .2s,background .2s,transform .2s;
+}
+.sc3d-nav:hover{opacity:1;background:var(--hover)}
+.sc3d-nav.prev{left:6px}
+.sc3d-nav.next{right:6px}
+
+/* 底部圆点：图片多的时候一眼知道看到第几张 */
+.sc3d-dots{
+  display:flex;gap:5px;justify-content:center;
+  margin-top:-14px;padding-bottom:2px;
+}
+.sc3d-dots i{
+  width:6px;height:6px;border-radius:50%;background:var(--border-strong);
+  cursor:pointer;transition:background .2s,transform .2s;
+}
+.sc3d-dots i.on{background:var(--primary);transform:scale(1.35)}
+
+/* 大图预览（点击照片后打开） */
+.sc-lb{
+  position:fixed;inset:0;z-index:300;
+  background:rgba(8,10,14,.93);
+  display:grid;place-items:center;padding:20px;
+  animation:scLbIn .18s ease-out;
+}
+@keyframes scLbIn{from{opacity:0}to{opacity:1}}
+.sc-lb-img{
+  max-width:calc(100vw - 130px);max-height:calc(100vh - 120px);
+  object-fit:contain;display:block;
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 40px 80px -40px rgba(0,0,0,.9);
+}
+.sc-lb-x{
+  position:fixed;top:14px;right:16px;
+  width:44px;height:44px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.4);
+  color:#fff;font-size:24px;line-height:1;cursor:pointer;
+  display:grid;place-items:center;transition:background .2s;
+}
+.sc-lb-x:hover{background:rgba(255,255,255,.16)}
+.sc-lb-nav{
+  position:fixed;top:50%;transform:translateY(-50%);
+  width:48px;height:48px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.4);
+  color:#fff;font-size:26px;line-height:1;cursor:pointer;
+  display:grid;place-items:center;transition:background .2s;
+}
+.sc-lb-nav:hover{background:rgba(255,255,255,.16)}
+.sc-lb-nav.prev{left:14px}
+.sc-lb-nav.next{right:14px}
+.sc-lb-cap{
+  position:fixed;left:0;right:0;bottom:34px;
+  text-align:center;color:#e9e4da;font-size:13px;
+  padding:0 80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.sc-lb-tip{
+  position:fixed;left:0;right:0;bottom:14px;
+  text-align:center;color:rgba(233,228,218,.45);font-size:11px;
+}
+
+/* 右下角的切换按钮 */
+.sc-toggle{
+  position:absolute;right:10px;bottom:8px;z-index:6;
+  display:inline-flex;border:1px solid var(--border-strong);
+  background:var(--card);overflow:hidden;border-radius:2px;
+  box-shadow:0 6px 16px -12px rgba(0,0,0,.5);
+}
+.sc-toggle button{
+  border:0;background:transparent;color:var(--text-soft);
+  font:inherit;font-size:12px;padding:0 12px;cursor:pointer;transition:.18s;
+  min-height:40px;min-width:64px;
+}
+.sc-toggle button+button{border-left:1px solid var(--border-strong)}
+.sc-toggle button.on{background:var(--text);color:var(--bg);font-weight:700}
+[data-theme="dark"] .sc-toggle button.on{background:var(--primary-soft);color:var(--primary-ink)}
+
+/* 手机上卡片太大排不下：只留三张、缩小、去掉叠压 */
+@media (max-width:720px){
+  .sc3d-item{width:calc((100% - 20px) / 3);min-width:0;margin-left:-10px;aspect-ratio:3/4}
+  .sc3d-item:nth-child(n+4){display:none}
+  .sc3d-stage{padding:10px 2px 6px}
+  .sc-toggle{right:4px;bottom:2px}
+}
+/* 功能版：照片区整个不出现（纯信息视图） */
+[data-ui-mode="func"] .photo-plate{display:none!important}
+
+/* =============== 9. 功能版：纯信息，去掉一切展示与装饰 =============== */
+/*
+  2026-11-19 按站长要求重做：
+  「功能性的改动应该是去掉装饰性的东西，也不再进行班级展示，完全就是信息和内容」。
+  所以这里不是「把装饰调淡」，而是**整块拿掉**：
+    · 所有背景/动效层
+    · 首页的班级影像整块（3D 层叠、平铺、轮播都算展示）
+    · 报头里的刊头、每日一句、统计数字的装饰性排版
+    · 悬停音符、五线谱、卡片位移、渐变遮罩
+  留下的是：头条、通知、代办、论坛最新、去处导航 —— 全是能用的东西。
+*/
+[data-ui-mode="func"] .art-canvas,
+[data-ui-mode="func"] .art-flag,
+[data-ui-mode="func"] .art-star,
+[data-ui-mode="func"] .art-sunflower,
+[data-ui-mode="func"] .art-ribbon,
+[data-ui-mode="func"] .art-fx-toggle,
+[data-ui-mode="func"] .art-codebg,
+[data-ui-mode="func"] .staff,
+[data-ui-mode="func"] .staff-float,
+[data-ui-mode="func"] .__artnotes{display:none!important}
+
+[data-ui-mode="func"] body::before{display:none!important}
+[data-ui-mode="func"] .photo-plate{display:none!important}
+
+/* 报头压成一行信息条：不要刊头那套装饰 */
+[data-ui-mode="func"] .hero{
+  padding:14px 0 12px;border-top:0;min-height:0;
+}
+[data-ui-mode="func"] .hero-kicker,
+[data-ui-mode="func"] .hero-daily{display:none!important}
+[data-ui-mode="func"] .hero h1{
+  font-size:1.35rem;letter-spacing:0;font-family:inherit;
+}
+[data-ui-mode="func"] .hero h1::after{display:none!important}
+[data-ui-mode="func"] .hero-meta{margin-top:4px;font-size:.82rem}
+[data-ui-mode="func"] .hero-stats{
+  display:flex;gap:18px;margin-top:10px;padding-top:0;border-top:0;
+}
+[data-ui-mode="func"] .hero-stat b{font-size:1rem}
+[data-ui-mode="func"] .hero-stat span{font-size:.72rem}
+
+/* 卡片不做位移、不加投影、不做悬停动画 */
+[data-ui-mode="func"] .card,
+[data-ui-mode="func"] .panel,
+[data-ui-mode="func"] .place{transition:none!important;box-shadow:none!important}
+[data-ui-mode="func"] .card:hover,
+[data-ui-mode="func"] .panel:hover,
+[data-ui-mode="func"] .place:hover{transform:none!important}
+[data-ui-mode="func"] .dir-group.staff-host{padding-bottom:0!important}
+
+/* 照片一律不做额外滤镜（功能版看的是信息，不是氛围） */
+[data-ui-mode="func"] img{filter:none!important}
+
+/* 去处：功能版下贴得更紧，一屏能看到更多入口 */
+[data-ui-mode="func"] .dir-groups{gap:0 18px}
+[data-ui-mode="func"] .dir-link{padding:2px 0}
+
+/* =============== 10. 减少动画偏好 =============== */
+@media(prefers-reduced-motion:reduce){
+  .art-flag,.art-star,.art-sunflower{animation:none!important}
+  *{scroll-behavior:auto!important}
+}
+
+/* =============== 11. 全局设置抽屉 =============== */
+/*
+  2026-11-19 修暗色下「根本看不出」：
+  选中态原来写 background:var(--ink) / color:var(--bg)。
+  --ink 这个变量在本站根本不存在（那是预览稿里的），于是回退成 #1a1c20 深黑；
+  而 --bg 在深色主题下是 #0f141b 也是深黑 —— 黑底黑字，选中的那个按钮直接消失。
+  现在全部改用真实存在的令牌，并对深色单独加一档，保证对比度。
+*/
+#artSettings{
+  position:fixed;top:0;right:0;width:330px;max-width:90vw;height:100%;z-index:120;
+  background:var(--card);color:var(--text);
+  border-left:1px solid var(--border);
+  padding:26px 24px;transform:translateX(105%);
+  transition:transform .38s cubic-bezier(.2,.8,.2,1);
+  box-shadow:-20px 0 60px -30px rgba(0,0,0,.5);
+  overflow-y:auto;
+}
+#artSettings.open{transform:translateX(0)}
+#artSettings .as-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#artSettings h3{font-family:var(--serif,Georgia,serif);font-size:21px;font-weight:500;color:var(--text)}
+#artSettings .as-x{
+  border:0;background:transparent;color:var(--muted);font-size:22px;cursor:pointer;line-height:1;
+  width:40px;height:40px;min-width:40px;min-height:40px;display:grid;place-items:center;
+  margin:-8px -10px -8px 0;border-radius:8px;transition:background .2s,color .2s;
+}
+#artSettings .as-x:hover{background:var(--hover);color:var(--text)}
+#artSettings .as-hint,#artSettings .as-note{font-size:12px;color:var(--text-soft);line-height:1.7;margin:0 0 14px}
+#artSettings .as-label{font-size:12px;color:var(--primary);letter-spacing:.1em;margin:22px 0 9px;font-weight:600}
+#artSettings .as-seg{display:flex;border:1px solid var(--border-strong);border-radius:7px;overflow:hidden}
+#artSettings .as-seg button{
+  flex:1;padding:11px 6px;border:0;background:var(--surface-2);color:var(--text-soft);
+  font:inherit;font-size:12px;cursor:pointer;transition:.25s;
+}
+#artSettings .as-seg button+button{border-left:1px solid var(--border-strong)}
+/* 选中：浅色下深底白字，深色下用主色的浅底深字，两边都看得清 */
+#artSettings .as-seg button.on{background:var(--text);color:var(--bg);font-weight:700}
+[data-theme="dark"] #artSettings .as-seg button.on{
+  background:var(--primary-soft);color:var(--primary-ink);
+  box-shadow:inset 0 0 0 1px var(--primary);
+}
+#artSettings .as-seg button:hover:not(.on){background:var(--hover);color:var(--text)}
+#artSettings .as-note{margin-top:9px;margin-bottom:0}
+.art-fab{
+  position:fixed;right:18px;bottom:18px;width:44px;height:44px;z-index:110;
+  border-radius:50%;border:1px solid var(--art-line);
+  background:var(--card,#fff);color:var(--art-gold);cursor:pointer;
+  display:grid;place-items:center;box-shadow:0 6px 20px -10px rgba(0,0,0,.4);
+  transition:opacity .3s,transform .3s;opacity:.72;
+}
+.art-fab:hover{opacity:1;transform:scale(1.06)}
+.art-fab svg{width:19px;height:19px}
+[data-ui-mode="func"] .art-fab{opacity:.55}
+
+/* =============== 12. 首页每日文案（美术版才显示） =============== */
+/*
+  2026-11-20 按站长要求改：「那一句鸡汤字体好看一点，同时加一点花体、甚至可以是斜着的」
+
+  几个具体决定：
+
+  1) 字体用华文行楷。它是 Windows 自带的毛笔行书体，笔画带连带、收锋有提按，
+     正好就是"花体"要的那个味道。后面依次退到华文新魏、楷体、宋体 ——
+     同学用手机打开时（iOS/安卓没有行楷）会落到楷体，仍然是手写感，不会跳回黑体。
+
+  2) 字号从 1.05rem 提到 1.4rem。行楷笔画细，原尺寸在纸色底上几乎看不见；
+     放大之后笔锋才露得出来。
+
+  3) 字距放开 .05em。行书的连笔本来就挤，字距不给一点空间会糊成一团。
+
+  4) 斜着用的是 transform:skewX(-7deg)，不是 font-style:italic。
+     中文字体没有真正的斜体，浏览器只能把字形硬压歪，笔画会变扁、很难看；
+     skew 是把整个盒子切斜，字形本身不变形。
+
+  5) 颜色单独调深。原来跟别的装饰共用 --art-gold(#C9A96A)，
+     它在暖纸底上对比度只有 2.0:1，配上更细的行楷基本读不出来。
+     这条文字改用赭金 #9A7B3E（对比度 3.6:1），深色主题下再调亮回去。
+
+  6) 底下一道很短的渐隐金线，当作收笔。只占 4px 高，不影响排版。
+*/
+/*
+  ★ 选择器必须写成 .hero p.hero-daily，不能只写 .hero-daily。
+    style.css 里有一条 `.hero p { color:var(--text-soft); font-size:1rem }`，
+    它是一个元素选择器加一个类（0,1,1），比单个类（0,1,0）优先 ——
+    实测就是被它压住了：字体和斜切生效了，字号退回 16px、颜色退回灰蓝。
+    多挂一个类之后（0,2,1）才稳稳压过它。
+*/
+.hero p.hero-daily{
+  display:none;
+  font-family:"华文行楷","STXingkai","华文新魏","STXinwei","楷体","KaiTi","Kaiti SC","Noto Serif SC","Songti SC",serif;
+  font-size:1.4rem;
+  line-height:1.65;
+  letter-spacing:.05em;
+  color:#9A7B3E;
+  transform:skewX(-7deg);
+  transform-origin:left center;
+  padding-right:.55em;          /* 切斜之后右端会探出去一点，留出空间免得贴边 */
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
+/* 收笔：一道从金到透明的短线 */
+.hero p.hero-daily::after{
+  content:"";display:block;
+  width:2.8em;height:1.5px;margin-top:.32em;
+  background:linear-gradient(90deg,#C9A96A,rgba(201,169,106,0));
+}
+/* 深色主题下同一条文字要提亮，否则赭金压不进深底 */
+[data-theme="dark"] .hero p.hero-daily{color:#DCBE86}
+[data-theme="dark"] .hero p.hero-daily::after{background:linear-gradient(90deg,#DCBE86,rgba(220,190,134,0))}
+/* 窄屏收一点，行楷在这个字号下容易换行 */
+@media (max-width:560px){
+  .hero p.hero-daily{font-size:1.18rem;letter-spacing:.03em}
+}
+[data-ui-mode="art"] .hero p.hero-daily{display:block;margin-top:8px}
+[data-ui-mode="func"] .hero p.hero-daily{display:none}
+[data-ui-mode="art"] .hero h1{letter-spacing:-.02em}
+
+
+/* 首页头条提到最上：美术版加金色左边线 */
+[data-ui-mode="art"] .headline-bar{border-left:3px solid var(--art-gold)}
+
+/* =====================================================================
+   页面专属背景（2026-11-19 按站长 16 条要求重做）
+   ---------------------------------------------------------------------
+   场景本身由 js/bg-scenes.js 在 canvas 上画；这里只管三件事：
+     ① 明确「不要背景」的页面：连 body 那层暖色光晕也去掉
+     ② 场景层不要抢文字：固定在最底下、不接鼠标
+     ③ 静态场景（校门）不闪、不占 CPU
+   ===================================================================== */
+[data-fx-kind="none"] body::before{display:none!important}
+[data-fx-kind="none"] .art-canvas{display:none!important}
+
+/* 场景画布：铺满视口、在内容之下、不吃鼠标事件 */
+.art-canvas{
+  position:fixed;inset:0;width:100%;height:100%;
+  z-index:0;pointer-events:none;
+}
+
+/* 内容层统一抬到场景之上
+   ★ 2026-11-20：这条原来在文件末尾又出现了一次（重复定义），
+     把前面刚设好的 .site-footer{z-index:2} 又压回 1 ——
+     实测线上读到的 z-index 是 1，就是因为被这里覆盖。
+     重复的那条已删除，只保留文件开头那一组（画布0 → 遮罩1 → 内容/页脚2）。 */
+
+/* 少数场景（西部木桌、书桌、海报）本身有较重色块，正文卡片不透明才不糊 */
+.art-canvas~.container .card{position:relative}

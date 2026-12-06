@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>帖子</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+</head>
+<body>
+<div class="container" style="max-width:900px">
+ <div class="mb-16" id="backBar"></div>
+ <div id="wrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+let POST = null;
+(async function () {
+ await initLayout('forum', { requireAuth: true });
+ const id = param('id');
+ if (!id) { $('#wrap').innerHTML = emptyState('未指定帖子'); return; }
+ await load(id);
+})();
+
+async function load(id) {
+ $('#wrap').innerHTML = loadingState();
+ try {
+ const r = await API.get('/forum/posts/' + id);
+ POST = r.post;
+ document.title = POST.title;
+ $('#backBar').innerHTML = `<a class="btn btn-sm" href="forum.html?section=${POST.section_id}">← 返回「${esc(POST.section_name || '分区')}」</a>`;
+ const canEdit = ME && (POST.author_id === ME.id || isAdmin());
+ $('#wrap').innerHTML = `
+ <article class="card mb-16">
+ <div class="card-body">
+ <div class="flex items-center gap-10 mb-10 wrap">
+ ${POST.is_pinned ? '<span class="badge badge-accent"> 置顶</span>' : ''}
+ ${POST.is_locked ? '<span class="badge"> 已锁定</span>' : ''}
+ <span class="badge badge-primary">${esc(POST.section_name || '')}</span>
+ </div>
+ <h1 style="font-size:1.5rem">${esc(POST.title)}</h1>
+ <div class="flex items-center gap-10 mb-16">
+ ${avatar(POST.author_name, POST.author_avatar, 32)}
+ <div><div class="bold small">${esc(POST.author_name || '匿名')}</div>
+ <div class="muted small">${fmtFull(POST.created_at)} · ${POST.views}
+ ${Number(POST.edit_count) ? ` · <span title="${esc(POST.edited_at || '')}">已编辑 ${POST.edit_count} 次</span>` : ''}</div></div>
+ ${canEdit ? `<div class="comment-actions" style="opacity:1;margin-left:auto">
+ <button class="btn btn-sm" id="editPost">编辑</button>
+ ${isAdmin() ? `<button class="btn btn-sm" id="pinPost">${POST.is_pinned ? '取消置顶' : '置顶'}</button>
+ <button class="btn btn-sm" id="lockPost">${POST.is_locked ? '解锁' : '锁定'}</button>` : ''}
+ <button class="btn btn-sm btn-danger" id="delPost">删除</button></div>` : ''}
+ </div>
+ <div class="divider"></div>
+ <div class="pre-wrap" style="line-height:1.9;font-size:1rem">${esc(POST.content || '（无正文）')}</div>
+ ${(POST.images || '').split(',').filter(Boolean).length ? `
+ <div class="flex gap-10 wrap mt-16">${(POST.images || '').split(',').filter(Boolean).map(u =>
+ `<img src="${esc(u)}" style="max-width:220px;max-height:220px;border-radius: 3px;cursor:zoom-in"
+ onclick="window.open('${esc(u)}','_blank')">`).join('')}</div>` : ''}
+ </div>
+ </article>
+
+ <section class="card">
+ <div class="card-head"><h2>回复 <span class="muted">${r.replies.length}</span></h2></div>
+ <div class="card-body">
+ <div id="replyList">${r.replies.length ? r.replies.map(renderReply).join('') : emptyState('还没有回复，来说两句吧')}</div>
+ ${(POST.is_locked && !isAdmin())
+ ? `<div class="divider"></div><div class="empty" style="padding:22px 12px"><span class="empty-rule" aria-hidden="true"></span>该帖子已锁定，暂时不能回复</div>`
+ : `<div class="divider"></div>
+ <div class="flex gap-10 items-start">
+ ${avatar(ME.name, ME.avatar, 40)}
+ <div style="flex:1">
+ <textarea class="textarea" id="replyBox" style="min-height:80px" placeholder="友善发言，理性讨论…"></textarea>
+ <div class="text-right mt-10"><button class="btn btn-primary" id="sendReply">发表回复</button></div>
+ </div>
+ </div>`}
+ </div>
+ </section>`;
+
+ // 事件
+ if ($('#editPost')) $('#editPost').onclick = editPost;
+ if ($('#delPost')) $('#delPost').onclick = async () => {
+ if (!await confirmDialog('确定删除这个帖子？', { danger: true, okText: '删除' })) return;
+ await API.del('/forum/posts/' + POST.id); toast('已删除', 'ok');
+ location.href = 'forum.html?section=' + POST.section_id;
+ };
+ if ($('#pinPost')) $('#pinPost').onclick = async () => { await API.post('/forum/posts/' + POST.id + '/pin'); toast('已更新', 'ok'); load(id); };
+ if ($('#lockPost')) $('#lockPost').onclick = async () => { await API.post('/forum/posts/' + POST.id + '/lock'); toast('已更新', 'ok'); load(id); };
+ if ($('#sendReply')) $('#sendReply').onclick = sendReply;
+ bindReplyDelete(r.replies);
+ } catch (e) { $('#wrap').innerHTML = emptyState('帖子不存在或已删除'); }
+}
+
+function renderReply(c) {
+ const canDel = ME && (c.author_id === ME.id || isAdmin());
+ return `<div class="comment" data-rid="${c.id}">
+ ${avatar(c.author_name, c.author_avatar, 40)}
+ <div class="comment-main">
+ <div class="comment-head">
+ <b>${esc(c.author_name || '匿名')}</b>${badgeRole(c.author_role)}
+ <time>${fmtTime(c.created_at)}</time>
+ ${canDel ? `<span class="comment-actions"><button class="btn btn-sm btn-ghost" data-delreply="${c.id}">删除</button></span>` : ''}
+ </div>
+ <div class="comment-body">${esc(c.content)}</div>
+ </div></div>`;
+}
+
+function bindReplyDelete(replies) {
+ $$('[data-delreply]').forEach(b => b.onclick = async () => {
+ if (!await confirmDialog('删除这条回复？', { danger: true, okText: '删除' })) return;
+ await API.del('/forum/replies/' + b.dataset.delreply);
+ $(`.comment[data-rid="${b.dataset.delreply}"]`)?.remove();
+ toast('已删除', 'ok');
+ });
+}
+
+async function sendReply() {
+ const box = $('#replyBox'); const content = box.value.trim();
+ if (!content) return toast('回复内容不能为空', 'err');
+ try {
+ await API.post('/forum/posts/' + POST.id + '/replies', { content });
+ box.value = ''; toast('回复成功', 'ok'); load(POST.id);
+ } catch (e) { toast(e.message, 'err'); }
+}
+
+function editPost() {
+ let imgs = (POST.images || '').split(',').filter(Boolean);
+ const m = openModal(modalHtml({
+ title: '编辑帖子',
+ body: `
+ <div class="form-row"><label class="field">标题</label><input class="input" id="e_title" value="${esc(POST.title)}"></div>
+ <div class="form-row"><label class="field">内容</label><textarea class="textarea" id="e_content" style="min-height:200px">${esc(POST.content || '')}</textarea></div>
+ <div class="form-row"><label class="field">图片</label>
+ <input type="file" id="e_files" accept="image/*" multiple>
+ <div class="hint">点图上的 × 可以删掉某张，最多 9 张。</div>
+ <div id="e_thumbs" class="flex gap-10 wrap mt-10"></div></div>`,
+ foot: `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="save">保存</button>`
+ }));
+ function renderThumbs() {
+ $('#e_thumbs', m.el).innerHTML = imgs.map((u, i) =>
+ `<span style="position:relative;display:inline-block">
+ <img src="${esc(u)}" style="width:64px;height:64px;object-fit:cover;border-radius: 3px">
+ <button type="button" data-rm="${i}" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;
+ border:0;background:#ef4444;color:#fff;font-size:12px;cursor:pointer">×</button>
+ </span>`).join('');
+ $$('[data-rm]', m.el).forEach(b => b.onclick = () => { imgs.splice(+b.dataset.rm, 1); renderThumbs(); });
+ }
+ renderThumbs();
+ $('#e_files', m.el).onchange = async (e) => {
+ const files = [...(e.target.files || [])].slice(0, 9 - imgs.length);
+ for (const f of files) {
+ if (f.size > 8 * 1024 * 1024) { toast(f.name + ' 超过 8MB', 'err'); continue; }
+ try { const r = await API.upload(f, 'forum'); imgs.push(r.url); }
+ catch (err) { toast('上传失败：' + err.message, 'err'); }
+ }
+ renderThumbs(); e.target.value = '';
+ };
+ $('#save', m.el).onclick = async () => {
+ try {
+ const r = await API.put('/forum/posts/' + POST.id, {
+ title: $('#e_title', m.el).value.trim(), content: $('#e_content', m.el).value, images: imgs
+ });
+ toast('已保存' + (r.edit_count ? '（第 ' + r.edit_count + ' 次修改）' : ''), 'ok');
+ m.close(); load(POST.id);
+ } catch (e) { toast(e.message, 'err'); }
+ };
+}
+</script>
+</body>
+</html>

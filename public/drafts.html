@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>我的草稿箱</title>
+<script src="js/theme.js?v=c63e2bf5"></script>
+<script src="js/bg-scenes.js?v=3968dd2e" defer></script>
+<script src="js/art-layer.js?v=a45dcd67" defer></script>
+<script src="js/site-search.js?v=e930e3aa" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=32e61e74">
+<link rel="stylesheet" href="css/art-layer.css?v=e4015765">
+<link rel="stylesheet" href="css/site-search.css?v=9ebe88d2">
+<style>
+ .draft-card { border: 1px solid var(--border); border-radius: 3px; padding: 14px 16px; margin-bottom: 12px; background: var(--surface-2); }
+ .draft-card .dh { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+ .draft-preview { white-space: pre-wrap; word-break: break-word; font-size: .86rem; color: var(--muted);
+ background: var(--card); border: 1px solid var(--border); border-radius: 3px; padding: 10px 12px;
+ max-height: 130px; overflow: hidden; margin-top: 10px; }
+ @media (max-width: 600px) { .draft-card .btn { min-height: 40px; } }
+</style>
+</head>
+<body>
+<div class="container">
+ <div class="page-head">
+ <div><h1>我的草稿箱</h1></div>
+ <button class="btn btn-danger" id="clearAll">清空全部草稿</button>
+ </div>
+
+ <div class="card card-pad mb-16">
+ <div class="flex gap-10 wrap items-center">
+ <span class="badge badge-primary">自动保存</span>
+ <span class="small muted">在输入框里打字停一下就存好了，误点弹窗外、按 Esc、刷新页面都不会丢。</span>
+ </div>
+ <div class="divider"></div>
+ <div class="small muted">
+ · 草稿只有你自己看得见，换设备登录后还在（存在你的账号里）。<br>
+ · 这台电脑上也留了一份，就算网站暂时没开也能翻出来。<br>
+ · 点「取消」关闭弹窗同样会留草稿；正式发布成功后，对应的草稿会自动清掉。<br>
+ · 想从零开始，打开弹窗后点顶部那条「已恢复上次内容」里的「清空重来」。
+ </div>
+ </div>
+
+ <div id="listWrap"></div>
+</div>
+
+<script src="js/common.js?v=a23c5d16"></script>
+<script>
+function summarize(data) {
+ if (!data || typeof data !== 'object') return '';
+ const parts = [];
+ for (const k of Object.keys(data)) {
+ const v = data[k];
+ if (typeof v === 'string' && v.trim()) parts.push((k.startsWith('#') ? k.slice(1) + '：' : '') + v.trim());
+ if (parts.join('\n').length > 400) break;
+ }
+ return parts.join('\n').slice(0, 400) || '（这一条暂时没有文字内容）';
+}
+function ts(s) {
+ if (!s) return 0;
+ const n = Number(s);
+ if (Number.isFinite(n) && n > 1e11) return n;
+ const d = new Date(String(s).replace(' ', 'T'));
+ return isNaN(d) ? 0 : d.getTime();
+}
+async function load() {
+ $('#listWrap').innerHTML = loadingState();
+ const local = (typeof Draft !== 'undefined' ? Draft.listLocal() : [])
+ .map(x => ({ key: x.key, title: x.title, page: x.page, data: x.data, t: x.t, from: '本机' }));
+ let remote = [];
+ try {
+ const r = await API.get('/drafts');
+ remote = (r.items || []).map(x => ({
+ key: x.key, title: x.title, page: x.page, data: x.data,
+ t: ts(x.updated_at), from: '账号'
+ }));
+ } catch (e) { /* 连不上就只显示本机那份 */ }
+
+ const byKey = new Map();
+ for (const x of [...local, ...remote]) {
+ const old = byKey.get(x.key);
+ if (!old || x.t >= old.t) byKey.set(x.key, { ...x, from: old && old.t > x.t ? old.from : x.from, both: !!old });
+ }
+ const items = [...byKey.values()].sort((a, b) => b.t - a.t);
+ if (!items.length) {
+ $('#listWrap').innerHTML = emptyState('草稿箱是空的。去写点什么吧，写到一半关掉也不会丢。');
+ return;
+ }
+ $('#listWrap').innerHTML = `
+ <div class="small muted mb-16">共 ${items.length} 条草稿${remote.length ? ' · 已和账号同步' : ' · 当前只显示本机存的'}</div>
+ ${items.map((x, i) => `
+ <div class="draft-card" data-i="${i}">
+ <div class="dh">
+ <div style="flex:1;min-width:0">
+ <div class="bold">${esc(x.title || '未命名草稿')}</div>
+ <div class="small muted">${esc(x.page || '')} · ${x.t ? fmtFull(new Date(x.t).toISOString()) : '刚刚'} · 存在${x.both ? '本机和账号' : x.from}</div>
+ </div>
+ <div class="btn-group">
+ <button class="btn btn-sm btn-primary" data-act="go" data-i="${i}">继续写</button>
+ <button class="btn btn-sm" data-act="copy" data-i="${i}">复制内容</button>
+ <button class="btn btn-sm btn-danger" data-act="del" data-i="${i}">删除</button>
+ </div>
+ </div>
+ <div class="draft-preview">${esc(summarize(x.data))}</div>
+ </div>`).join('')}`;
+
+ $$('[data-act]', $('#listWrap')).forEach(b => b.onclick = async () => {
+ const x = items[+b.dataset.i];
+ const act = b.dataset.act;
+ if (act === 'go') {
+ const page = (x.page || '').split('?')[0];
+ const safe = /^[a-zA-Z0-9_-]+\.html$/.test(page) ? page : '';
+ if (!safe) { toast('找不到这条草稿来自哪个页面，可以直接复制内容', 'err'); return; }
+ location.href = safe + '?draft=' + encodeURIComponent(x.key);
+ } else if (act === 'copy') {
+ const text = summarize(x.data);
+ try { await navigator.clipboard.writeText(text); toast('内容已复制', 'ok'); }
+ catch (e) {
+ const ta = el('<textarea class="input" style="position:fixed;left:-9999px"></textarea>');
+ ta.value = text; document.body.appendChild(ta); ta.select();
+ try { document.execCommand('copy'); toast('内容已复制', 'ok'); } catch (err) { toast('复制失败，请手动选中', 'err'); }
+ ta.remove();
+ }
+ } else if (act === 'del') {
+ if (!await confirmDialog('删掉这条草稿？删了就找不回来了。', { danger: true, okText: '删除' })) return;
+ Draft.clear(x.key);
+ toast('草稿已删除', 'ok');
+ load();
+ }
+ });
+}
+
+(async function () {
+ await initLayout('', { requireAuth: true });
+ $('#clearAll').onclick = async () => {
+ if (!await confirmDialog('清空你所有的草稿？包括存在账号里的那一份。', { danger: true, okText: '全部清空' })) return;
+ try { await API.del('/drafts'); } catch (e) {}
+ Draft.clearAllLocal();
+ toast('草稿箱已清空', 'ok');
+ load();
+ };
+ await load();
+})();
+</script>
+</body>
+</html>
